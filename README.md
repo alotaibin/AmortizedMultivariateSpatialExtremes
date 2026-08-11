@@ -1,2 +1,2 @@
-# BayesFlowSpatialExtremes
-Code accompanying the paper "Efficient Approximate Bayesian Inference for Complex Multivariate Spatial Extremes Models using BayesFlow". Includes simulation studies, neural network architectures, model implementations, and the SST real-data application.
+# Source code for "Efficient Approximate Bayesian Inference for a Complex Multivariate Spatial Extremes Model using BayesFlow"
+This repository contains the source code and replication files for ‘Efficient Approximate Bayesian Inference for a Complex Multivariate Spatial Extremes Model using BayesFlow’, including simulation studies using the ‘BayesFlow’ package, and an application to the SST real-data.
