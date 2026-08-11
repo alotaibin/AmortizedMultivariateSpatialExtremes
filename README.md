@@ -1,3 +1,5 @@
+# Source code for *Efficient Approximate Bayesian Inference for a Complex Multivariate Spatial Extremes Model using BayesFlow*.
+
 This repository contains the source code and replication files for *Efficient Approximate Bayesian Inference for a Complex Multivariate Spatial Extremes Model using BayesFlow*, including simulation studies based on the [BayesFlow](https://github.com/bayesflow-org/bayesflow) framework and an application to Arabian Sea sea-surface temperature (SST) data.
 
 The implementation is written in Python using JAX, Keras, and BayesFlow 2.
