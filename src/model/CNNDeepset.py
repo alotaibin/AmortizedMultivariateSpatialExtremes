@@ -1,0 +1,84 @@
+# -*- coding: utf-8 -*-
+"""
+Created on Wed Nov 12 12:43:30 2025
+
+@author: leonted
+"""
+
+# ---------------------------------------------------------------
+# CNN-DeepSet Summary Network
+# ---------------------------------------------------------------
+
+import keras
+import jax
+from keras import ops, layers, Model
+
+class CNNDeepSetModel(keras.Model):
+    def __init__(
+        self,
+        conv_channels=(32, 64),
+        conv_kernels=(3, 3),
+        phi_sizes=(128,),
+        rho_sizes=(128, 20)
+    ):
+        super().__init__()
+        
+        # Build CNN layers dynamically
+        cnn_layers = []
+        for i, (channels, kernel) in enumerate(zip(conv_channels, conv_kernels)):
+            cnn_layers.append(
+                layers.Conv2D(channels, (kernel, kernel), activation="relu", padding="same")
+            )
+            if i < len(conv_channels) - 1:  # Add pooling except for last layer
+                cnn_layers.append(layers.MaxPooling2D((2, 2)))
+        cnn_layers.append(layers.GlobalAveragePooling2D())
+        self.cnn = keras.Sequential(cnn_layers)
+        
+        # Build phi layers dynamically
+        phi_layers = []
+        for size in phi_sizes:
+            phi_layers.append(layers.Dense(size, activation="relu"))
+        self.phi = keras.Sequential(phi_layers)
+        
+        # Build rho layers dynamically
+        rho_layers = []
+        for size in rho_sizes:
+            rho_layers.append(layers.Dense(size, activation="relu" if size != rho_sizes[-1] else None))
+        self.rho = keras.Sequential(rho_layers)
+    
+    def call(self, inputs):
+        B, G, _, F = ops.shape(inputs)
+        R_max = F // 2
+        inputs_reshaped = ops.reshape(inputs, [B, R_max, G, G, 2])
+        cnn_features = ops.reshape(inputs_reshaped, [-1, G, G, 2])
+        cnn_features = self.cnn(cnn_features)
+        cnn_features = ops.reshape(cnn_features, [B, R_max, -1])
+        mask = ops.sum(ops.abs(inputs_reshaped), axis=[2, 3, 4]) > 0
+        R_i = ops.sum(ops.cast(mask, "int32"), axis=1)
+        masked_features = ops.where(mask[..., None], cnn_features, 0.0)
+        phi_out = self.phi(masked_features)
+        summed = ops.sum(phi_out, axis=1)
+        aggregated = summed / (ops.cast(ops.maximum(R_i, 1), "float32")[:, None] + 1e-8)
+        log_R = ops.log(ops.cast(ops.maximum(R_i, 1), "float32") + 1e-8)[:, None]
+        aggregated_with_R = ops.concatenate([aggregated, log_R], axis=1)
+        return self.rho(aggregated_with_R)
+    
+    def compute_output_shape(self, input_shape):
+        return (input_shape[0], 20)
+    
+    def compute_metrics(self, summary_variables, stage="training"):
+        outputs = self(summary_variables)
+        return {"outputs": outputs}
+    
+if __name__ == '__main__':
+    
+    # Example usage
+    model = CNNDeepSetModel()
+    
+    # Custom architecture with multiple phi layers
+    model = CNNDeepSetModel(
+        conv_channels=(32, 64, 128),
+        conv_kernels=(3, 3, 5),
+        phi_sizes=(256, 128),  
+        rho_sizes=(256, 128, 20)
+    )
