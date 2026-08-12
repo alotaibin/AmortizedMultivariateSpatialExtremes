@@ -26,143 +26,130 @@ from src.dataloaders.yan_model_simulation_script import vec_simulator as yan_sim
 from src.dataloaders.yan_model_simulation_script import vectorized_sample_prior 
 
 # =====================================================================
-# Paths - configurable via CLI args
+# Paths and application settings
 # =====================================================================
-import argparse
 
-parser = argparse.ArgumentParser(description="BayesFlow inference on real data")
-parser.add_argument("--region", type=str, default="ENRA5_LAND_NEOM_010deg",
-                    help="Region tag, e.g. 'Alabama_ERA5_025deg', 'ENRA5_NEOM_025deg', 'ENRA5_LAND_NEOM_010deg'")
-# parser.add_argument("--aggregation", type=str, default="daily",
-#                     choices=["daily", "threeday", "summer"],
-#                     help="Aggregation type")
-parser.add_argument("--aggregation", type=str, default="daily",
-                    choices=["daily", "threeday", "summer", "weekly", "biweekly", "fiveday"],
-                    help="Aggregation type")
-parser.add_argument("--gauss", type=str, default="PIXEL_WISE",
-                    choices=["PIXEL_WISE", "REPLICATE_WISE"])
-parser.add_argument("--deseason", type=str, default="gonghuser",
-                    choices=["gonghuser", "doystd", "stl"],
-                    help="Deseasonalization method tag in the filename")
-parser.add_argument("--data_dir", type=str, default=None,
-                    help="Override: directory containing the Xreal .npy files. "
-                         "If not given, derived from --region.")
-parser.add_argument("--model_path", type=str,
-                    default="new_output/run_cfg24_20260512_090430_new_correct_model_1000_3000/models/yan.keras")
-parser.add_argument("--config_path", type=str,
-                    default="new_output/run_cfg24_20260512_090430_new_correct_model_1000_3000/results/used_config.yaml")
-args = parser.parse_args()
+from pathlib import Path
 
-# Derive paths from CLI args
 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-region    = args.region
-config_id = f"cfg24_padded_3000_{args.gauss.lower()}_{args.deseason}_{args.aggregation}"
 
-# Map region -> default data directory (matches your VS Code layout)
-# region_to_dir = {
-#     "Alabama_ERA5_025deg":   "application/Alabama",
-#     "ENRA5_NEOM_025deg":     "application/Neom/ENRA5_NEOM_025deg",
-#     "ENRA5_LAND_NEOM_010deg":"application/Neom/ENRA5_LAND_NEOM_010deg",
-# }
-# region_to_dir = {
-#     "Alabama_ERA5_025deg":   "application/Alabama",
-#     "ENRA5_NEOM_025deg":     "application/Neom/ENRA5_NEOM_025deg",
-#     "ENRA5_LAND_NEOM_010deg":"application/Neom/ENRA5_LAND_NEOM_010deg",
-#     "SST_region3_a":         "application/region3_c3s/region3_a",
-#     "SST_region3_b":         "application/region3_c3s/region3_b",
-#     "SST_region3_c":         "application/region3_c3s/region3_c",
-# }
-# region_to_dir = {
-#     "Alabama_ERA5_025deg":          "application/Alabama",
-#     "Alabama_ERA5_025deg_extended": "application/Alabama_extended",  
-#     "ENRA5_NEOM_025deg":            "application/Neom/ENRA5_NEOM_025deg",
-#     "ENRA5_LAND_NEOM_010deg":       "application/Neom/ENRA5_LAND_NEOM_010deg",
-#     "SST_region3_a":                "application/region3_c3s/region3_a",
-#     "SST_region3_b":                "application/region3_c3s/region3_b",
-#     "SST_region3_c":                "application/region3_c3s/region3_c",
-# }
-region_to_dir = {
-    "Alabama_ERA5LAND_010deg_mosaic":    "application/alabama",
-    "ENRA5_LAND_NEOM_010deg":            "application/neom",
-    "SST_region3_FULL":                  "application/region3_c3s",   # <-- ADD
-}
+# Repository root
+ROOT_DIR = Path(__file__).resolve().parents[1]
 
-data_dir = args.data_dir or region_to_dir.get(region)
-if data_dir is None:
-    raise ValueError(f"Unknown region '{region}'. Pass --data_dir explicitly.")
+# Final SST application data
+REAL_DATA_PATH = (
+    ROOT_DIR
+    / "application"
+    / "data"
+    / "Xreal_biweekly_gonghuser_pad3000_PIXEL_WISE.npy"
+)
 
-# Build Xreal filename: Xreal_{aggregation}_{deseason}_pad3000_{gauss}.npy
-# Examples:
-#   Xreal_daily_gonghuser_pad3000_PIXEL_WISE.npy
-#   Xreal_threeday_gonghuser_pad3000_PIXEL_WISE.npy
-#   Xreal_summer_doystd_pad3000_PIXEL_WISE.npy
-real_basename = f"Xreal_{args.aggregation}_{args.deseason}_pad3000_{args.gauss}"
-REAL_DATA_PATH = f"{data_dir}/{real_basename}.npy"
-REAL_META_PATH = f"{data_dir}/{real_basename}_meta.npz"
+REAL_META_PATH = (
+    ROOT_DIR
+    / "application"
+    / "data"
+    / "Xreal_biweekly_gonghuser_pad3000_PIXEL_WISE_meta.npz"
+)
 
-model_path  = args.model_path
-config_path = args.config_path
-# output_dir  = f"new_output/AirTemp_{region}_{config_id}_{timestamp}_diagnostics_{args.aggregation}"
-output_prefix = "SST" if region.startswith("SST_") else "AirTemp"
-output_dir  = f"new_output/{output_prefix}_{region}_{config_id}_{timestamp}_diagnostics_{args.aggregation}"
+# Pretrained spatial-extremes model
+MODEL_PATH = (
+    ROOT_DIR
+    / "pretrained_models"
+    / "Spatial_Extremes"
+    / "yan.keras"
+)
 
-print(f"[CONFIG] region        : {region}")
-print(f"[CONFIG] aggregation   : {args.aggregation}")
-print(f"[CONFIG] gaussianization: {args.gauss}")
-print(f"[CONFIG] deseasonalization: {args.deseason}")
-print(f"[CONFIG] REAL_DATA_PATH: {REAL_DATA_PATH}")
-print(f"[CONFIG] REAL_META_PATH: {REAL_META_PATH}")
-print(f"[CONFIG] output_dir    : {output_dir}")
-print(f"[CONFIG] model_path    : {model_path}")
+CONFIG_PATH = (
+    ROOT_DIR
+    / "pretrained_models"
+    / "Spatial_Extremes"
+    / "used_config.yaml"
+)
 
-# ── LaTeX symbols for parameters (used in ALL labels/titles) ──
+# Output directory
+output_dir = (
+    ROOT_DIR
+    / "application"
+    / "outputs"
+    / f"sst_inference_diagnostics_{timestamp}"
+)
+
+# Application label used in plots
+REGION_LABEL = "central Arabian Sea"
+
+print(f"[CONFIG] data path   : {REAL_DATA_PATH}")
+print(f"[CONFIG] meta path   : {REAL_META_PATH}")
+print(f"[CONFIG] model path  : {MODEL_PATH}")
+print(f"[CONFIG] config path : {CONFIG_PATH}")
+print(f"[CONFIG] output dir  : {output_dir}")
+
+
+# =====================================================================
+# Parameter labels
+# =====================================================================
+
 PARAM_SYMBOLS = {
-    'phi1':   r'$\phi_1$',
-    'phi2':   r'$\phi_2$',
-    'phi12':  r'$\phi_{12}$',
-    'rho12':  r'$\rho_{12}$',
-    'du':     r'$\delta_u$',
-    'dl':     r'$\delta_l$',
-    'alpha1': r'$\alpha_1$',
-    'alpha2': r'$\alpha_2$',
-    'gamma1': r'$\gamma_1$',
-    'gamma2': r'$\gamma_2$',
+    "phi1":   r"$\phi_1$",
+    "phi2":   r"$\phi_2$",
+    "phi12":  r"$\phi_{12}$",
+    "rho12":  r"$\rho_{12}$",
+    "du":     r"$\delta_u$",
+    "dl":     r"$\delta_l$",
+    "alpha1": r"$\alpha_1$",
+    "alpha2": r"$\alpha_2$",
+    "gamma1": r"$\gamma_1$",
+    "gamma2": r"$\gamma_2$",
 }
+
+
 def psym(name):
     return PARAM_SYMBOLS.get(name, name)
 
-# Region label for titles (journal style — no "region 3")
-REGION_LABEL = "central Arabian Sea"
 
 # =====================================================================
 # Load config
 # =====================================================================
+
 print("[LOAD] Loading config...")
-with open(config_path, 'r') as f:
+
+with open(CONFIG_PATH, "r") as f:
     config_file = yaml.safe_load(f)
 
-model_config = config_file['model_config']
-simulation_config = config_file['simulation_config']
-summary_network_config = config_file['summary_network_config']
-inference_network_config = config_file['inference_network_config']
+model_config = config_file["model_config"]
+simulation_config = config_file["simulation_config"]
+summary_network_config = config_file["summary_network_config"]
+inference_network_config = config_file["inference_network_config"]
 
-parameter_names = model_config['parameter_names']
-GRID_SIZE = simulation_config['GRID_SIZE']
-MAX_nr_replicates = simulation_config['MAX_nr_replicates']
-MIN_nr_replicates = simulation_config['MIN_nr_replicates']
-batch_size = simulation_config['batch_size']
+parameter_names = model_config["parameter_names"]
 
-print(f"[INFO] Model trained with R ~ Uniform({MIN_nr_replicates}, {MAX_nr_replicates})")
+GRID_SIZE = simulation_config["GRID_SIZE"]
+MAX_nr_replicates = simulation_config["MAX_nr_replicates"]
+MIN_nr_replicates = simulation_config["MIN_nr_replicates"]
+batch_size = simulation_config["batch_size"]
+
+print(
+    f"[INFO] Model trained with R ~ Uniform("
+    f"{MIN_nr_replicates}, {MAX_nr_replicates})"
+)
 print(f"[INFO] Grid size: {GRID_SIZE}")
 
-bounds_list = config_file["model_config"]["bounds_list"]
-bounds_tuple = tuple(tuple(v) if isinstance(v, list) else v for _, v in bounds_list)
+bounds_list = model_config["bounds_list"]
+bounds_tuple = tuple(
+    tuple(v) if isinstance(v, list) else v
+    for _, v in bounds_list
+)
+
 
 # =====================================================================
 # Create output directories
 # =====================================================================
-model_dir, results_dir, plots_dir = get_output_dirs(output_dir)
-individual_plots_dir = os.path.join(plots_dir, "individual_posteriors")
+
+model_dir, results_dir, plots_dir = get_output_dirs(str(output_dir))
+
+individual_plots_dir = os.path.join(
+    plots_dir,
+    "individual_posteriors",
+)
 os.makedirs(individual_plots_dir, exist_ok=True)
 
 # =====================================================================
@@ -197,12 +184,6 @@ print(f"\nData shape: {Xreal_np.shape}")
 print(f"Number of tiles: {n_tiles}")
 print(f"Actual replicates: {actual_reps}")
 print(f"Gaussianization method: {meta.get('gaussianize_method', 'NOT SPECIFIED')}")
-
-
-print(f"\nData shape: {Xreal_np.shape}")
-print(f"Number of tiles: {n_tiles}")
-print(f"Actual replicates: {actual_reps}")
-print(f"Gaussianization method: {meta.get('gaussianize_method', 'NOT SPECIFIED')}")
 print(f"Deseasonalization: {meta.get('deseasonalization_method', 'NOT SPECIFIED')}")
 
 # Check data statistics - SEPARATED BY X1 (Tmin) and X2 (Tmax)
@@ -219,11 +200,11 @@ print(f"  Has NaN: {np.any(np.isnan(tile0))}")
 print(f"  Has Inf: {np.any(np.isinf(tile0))}")
 
 if abs(np.nanmean(tile0)) > 0.5 or np.nanstd(tile0) < 0.5:
-    print(f"\n  ❌ WARNING: Data doesn't look Gaussianized!")
+    print(f"\n  WARNING: Data doesn't look Gaussianized!")
     print(f"     Expected: mean≈0, std≈1")
     print(f"     Got: mean={np.nanmean(tile0):.3f}, std={np.nanstd(tile0):.3f}")
 else:
-    print(f"\n  ✅ Data appears properly Gaussianized")
+    print(f"\n  Data appears properly Gaussianized")
 
 Xreal = jnp.array(Xreal_np, dtype=jnp.float64)
 
@@ -271,7 +252,7 @@ approximator.build({
     "inference_variables": (batch_size, num_params),
 })
 
-approximator.load_weights(model_path)
+approximator.load_weights(MODEL_PATH)
 print("[LOAD] ✓ Weights loaded")
 
 dummy_data = {
@@ -289,7 +270,7 @@ print("STEP 1: CNN SUMMARIES - REAL DATA")
 print("="*70)
 
 Xreal_for_inference = np.array(Xreal)
-# Batch over tiles to avoid OOM — 121 tiles × R reps is too big for one conv call
+# Batch over tiles to avoid GPU memory issues
 cnn_batch_size = 6   # tiles per batch; lower if still OOM
 cnn_real_list = []
 for b in range(0, n_tiles, cnn_batch_size):
@@ -298,8 +279,7 @@ for b in range(0, n_tiles, cnn_batch_size):
     cnn_real_list.append(np.array(batch))
     gc.collect()
 cnn_real_np = np.concatenate(cnn_real_list, axis=0)
-# cnn_real = summary_net(Xreal_for_inference)
-# cnn_real_np = np.array(cnn_real)
+
 
 print(f"\nReal data CNN summaries:")
 print(f"  Shape: {cnn_real_np.shape}")
@@ -327,14 +307,7 @@ synthetic_params = vectorized_sample_prior(keys, bounds_tuple)
 synthetic_params_np = np.array(synthetic_params)
 
 sim_keys = jax.random.split(jax.random.PRNGKey(123), n_synthetic)
-# X_synthetic = yan_simulator(
-#     synthetic_params,
-#     sim_keys,
-#     GRID_SIZE,
-#     actual_reps,
-#     actual_reps
-# )
-# X_synthetic_np = np.array(X_synthetic)
+
 
 batch_size_sim = 100
 X_synthetic_list = []
@@ -351,7 +324,7 @@ for b in range(0, n_synthetic, batch_size_sim):
     del X_batch
     gc.collect()
 
-X_synthetic_np = np.concatenate(X_synthetic_list, axis=0)   # ← rename here
+X_synthetic_np = np.concatenate(X_synthetic_list, axis=0)   
 del X_synthetic_list
 gc.collect()
 
@@ -394,10 +367,10 @@ np.save(os.path.join(results_dir, "cnn_summaries_synthetic.npy"), cnn_synthetic_
 np.save(os.path.join(results_dir, "synthetic_params.npy"), synthetic_params_np)
 
 # =====================================================================
-# CRITICAL COMPARISON
+# Compare CNN summaries for observed and simulated data
 # =====================================================================
 print("\n" + "="*70)
-print("⚠️  CRITICAL: CNN SUMMARY DISTRIBUTION COMPARISON")
+print("  CNN SUMMARY DISTRIBUTION COMPARISON")
 print("="*70)
 
 real_mean = np.nanmean(cnn_real_np)
@@ -417,30 +390,30 @@ print(f"  Std ratio: {ratio_std:.2f}x")
 mismatch_status = "GOOD"
 if ratio_mean > 3:
     print(f"\n  ❌ SEVERE MISMATCH: Real mean is {ratio_mean:.1f} stds away from synthetic!")
-    print(f"     This will cause all-NaN posteriors.")
+    print(f"     This may lead to unstable posterior inference.")
     mismatch_status = "SEVERE"
 elif ratio_mean > 1:
-    print(f"\n  ⚠️  MODERATE MISMATCH: Real mean is {ratio_mean:.1f} stds away")
+    print(f"\n   MODERATE MISMATCH: Real mean is {ratio_mean:.1f} stds away")
     mismatch_status = "MODERATE"
 
 if ratio_std > 2 or ratio_std < 0.5:
-    print(f"  ❌ SEVERE MISMATCH: Real std is {ratio_std:.1f}x synthetic std!")
-    print(f"     This will cause all-NaN posteriors.")
+    print(f"  SEVERE MISMATCH: Real std is {ratio_std:.1f}x synthetic std!")
+    print(f"     This may lead to unstable posterior inference.")
     mismatch_status = "SEVERE"
 elif ratio_std > 1.5 or ratio_std < 0.7:
-    print(f"  ⚠️  MODERATE MISMATCH: Real std is {ratio_std:.1f}x synthetic std")
+    print(f"   MODERATE MISMATCH: Real std is {ratio_std:.1f}x synthetic std")
     if mismatch_status != "SEVERE":
         mismatch_status = "MODERATE"
 
 if ratio_mean < 1 and 0.7 < ratio_std < 1.5:
-    print(f"\n  ✅ Distributions are reasonably close - inference should work!")
+    print(f"\n  Distributions are reasonably close - inference should work!")
     mismatch_status = "GOOD"
 
 # Save diagnostic report
 diagnostic_file = os.path.join(results_dir, "diagnostic_report.txt")
 with open(diagnostic_file, 'w') as f:
     f.write("="*80 + "\n")
-    f.write("REGION 2 DIAGNOSTIC REPORT\n")
+    f.write("CENTRAL ARABIAN SEA SST DIAGNOSTIC REPORT\n")
     f.write("="*80 + "\n\n")
     
     f.write("DATA INFORMATION:\n")
@@ -503,7 +476,7 @@ for panel_idx in range(3):
                 x_range = np.linspace(synthetic_vals_clean.min(), 
                                      synthetic_vals_clean.max(), 200)
                 ax.plot(x_range, kde(x_range), 'k-', lw=2, label='KDE')
-            except:
+            except Exception:
                 pass
             
             for tile_idx in range(n_tiles):
@@ -663,7 +636,7 @@ def compute_map_from_posterior_samples(approximator, samples_unconstrained,
             print(f"    range        : [{np.nanmin(tile_log_probs):.4f},"
                   f" {np.nanmax(tile_log_probs):.4f}]")
         else:
-            print(f"    ⚠️  All NaN for tile {tile_idx}")
+            print(f"     All NaN for tile {tile_idx}")
 
         # ── free tile memory before next tile ────────────────────
         del tile_log_probs
@@ -853,7 +826,7 @@ for tile_idx in selected_tiles_pairplot:
     print(f"  Valid samples: {tile_samples_valid.shape[0]}/{n_post}")
     
     if tile_samples_valid.shape[0] < 10:
-        print(f"  ⚠️  Too few valid samples, skipping pairplot")
+        print(f"   Too few valid samples, skipping pairplot")
         continue
     
     n_params = len(parameter_names)
@@ -887,9 +860,9 @@ for tile_idx in selected_tiles_pairplot:
                     ax.set_yticks([])
             
             if i == n_params - 1:
-                ax.set_xlabel(parameter_names[j], fontsize=10, fontweight='bold')
+                ax.set_xlabel(psym(parameter_names[j]), fontsize=10, fontweight='bold')
             if j == 0:
-                ax.set_ylabel(parameter_names[i], fontsize=10, fontweight='bold')
+                ax.set_ylabel(psym(parameter_names[i]), fontsize=10, fontweight='bold')
             
             ax.grid(True, alpha=0.2)
     
@@ -935,8 +908,8 @@ if valid_samples_global.shape[0] > 50:
     
     ax.set_xticks(range(len(parameter_names)))
     ax.set_yticks(range(len(parameter_names)))
-    ax.set_xticklabels(parameter_names, rotation=45, ha='right', fontsize=11)
-    ax.set_yticklabels(parameter_names, fontsize=11)
+    ax.set_xticklabels(psym(parameter_names), rotation=45, ha='right', fontsize=11)
+    ax.set_yticklabels(psym(parameter_names), fontsize=11)
     
     for i in range(len(parameter_names)):
         for j in range(len(parameter_names)):
@@ -956,7 +929,7 @@ if valid_samples_global.shape[0] > 50:
     plt.close()
     print(f"[PLOT] ✓ Saved: {filename}")
 else:
-    print("  ⚠️  Too few valid samples for global correlation")
+    print("   Too few valid samples for global correlation")
 
 # 9B: Per-tile correlations
 print("\n[CORRELATION] Computing per-tile correlation matrices...")
@@ -982,7 +955,7 @@ for tile_idx in selected_tiles_corr:
     print(f"  Valid samples: {tile_valid.shape[0]}/1000")
     
     if tile_valid.shape[0] < 50:
-        print(f"  ⚠️  Too few valid samples, skipping correlation plot")
+        print(f"   Too few valid samples, skipping correlation plot")
         continue
     
     corr_matrix = np.corrcoef(tile_valid.T)
@@ -992,8 +965,8 @@ for tile_idx in selected_tiles_corr:
     
     ax.set_xticks(range(len(parameter_names)))
     ax.set_yticks(range(len(parameter_names)))
-    ax.set_xticklabels(parameter_names, rotation=45, ha='right', fontsize=11)
-    ax.set_yticklabels(parameter_names, fontsize=11)
+    ax.set_xticklabels(psym(parameter_names), rotation=45, ha='right', fontsize=11)
+    ax.set_yticklabels(psym(parameter_names), fontsize=11)
     
     for i in range(len(parameter_names)):
         for j in range(len(parameter_names)):
@@ -1026,23 +999,23 @@ print(f"\n[CORRELATION] Created 1 global + {n_corr_plots} per-tile correlation p
 
 # =====================================================================
 # STEP 10: Real vs Synthetic Comparison
-#   Part A: Pixel-wise spatial maps (Std, 95th pct, IQR — skip Median)
-#   Part B: Flattened marginal distribution comparison (all pixels × all reps)
+# Flattened marginal distribution comparison (all pixels × all reps)
 # =====================================================================
 print("\n" + "="*70)
 print("STEP 10: REAL VS SYNTHETIC COMPARISON")
 print("="*70)
 
 selected_tiles = [0, 4, n_tiles-2, n_tiles-1]
+tiles_to_plot = selected_tiles
 
 tiles_with_valid_medians = []
 for tile_idx in range(n_tiles):
     if not np.any(np.isnan(post_medians[tile_idx, :])):
         tiles_with_valid_medians.append(tile_idx)
     else:
-        nan_params = [parameter_names[i] for i in range(num_params)
+        nan_params = [psym(parameter_names[i]) for i in range(num_params)
                       if np.isnan(post_medians[tile_idx, i])]
-        print(f"  ⚠️  Tile {tile_idx}: NaN medians for: {nan_params}")
+        print(f"   Tile {tile_idx}: NaN medians for: {nan_params}")
 
 print(f"\nTiles with all valid medians: {tiles_with_valid_medians}")
 
@@ -1066,15 +1039,6 @@ keys = jax.random.split(key, n_tiles)
 print(f"\nGenerating synthetic data from posterior medians...")
 print(f"  Tiles: {n_tiles}  |  R={actual_reps}  |  seed=12345")
 
-# X_synthetic_median = yan_simulator(
-#     jnp.array(post_medians_safe),
-#     keys, GRID_SIZE, actual_reps, actual_reps
-# )
-# X_synthetic_median_np = np.array(X_synthetic_median)
-# print(f"  Synthetic shape: {X_synthetic_median_np.shape}")
-# np.save(os.path.join(results_dir, "synthetic_from_posteriors.npy"),
-#         X_synthetic_median_np)
-
 sim_batch = 6
 X_syn_list = []
 for b in range(0, n_tiles, sim_batch):
@@ -1093,101 +1057,14 @@ def extract_extremes(X_tile, R):
     tmax = X_tile[:, :, 1:2*R:2]   # (16, 16, R)
     return tmin, tmax
 
-# Part A stats — skip Median (always ≈0 for Gaussianized real data)
-STATS_A = {
-    'Std':             lambda x: np.nanstd(x,              axis=2),
-    '95th percentile': lambda x: np.nanpercentile(x, 95,   axis=2),
-    'IQR (p75−p25)':   lambda x: (np.nanpercentile(x, 75, axis=2) -
-                                   np.nanpercentile(x, 25, axis=2)),
-}
-n_stats_A    = len(STATS_A)
-coords_rescaled = np.linspace(0, 1, GRID_SIZE)
-
-tiles_to_plot = [t for t in selected_tiles if t in tiles_with_valid_medians]
-if len(tiles_to_plot) == 0:
-    tiles_to_plot = tiles_with_valid_medians[:4]
-    print(f"  Using fallback tiles: {tiles_to_plot}")
-
 # =====================================================================
-# PART A: Pixel-wise spatial maps
-# =====================================================================
-print(f"\n[PART A] Spatial maps — Std, p95, IQR "
-      f"({len(tiles_to_plot)} tiles × 2 fields)...")
-
-for tile_idx in tiles_to_plot:
-    print(f"  [PLOT A] Tile {tile_idx}...")
-
-    tile_info = tiles[tile_idx]
-    lat_min = tile_info.get('lat_min_deg', tile_info.get('lat_min', 0.0))
-    lat_max = tile_info.get('lat_max_deg', tile_info.get('lat_max', 1.0))
-    lon_min = tile_info.get('lon_min_deg', tile_info.get('lon_min', 0.0))
-    lon_max = tile_info.get('lon_max_deg', tile_info.get('lon_max', 1.0))
-
-    X_real  = Xreal_np[tile_idx]
-    X_synth = X_synthetic_median_np[tile_idx]
-
-    tmin_real,  tmax_real  = extract_extremes(X_real,  actual_reps)
-    tmin_synth, tmax_synth = extract_extremes(X_synth, actual_reps)
-
-    for field_name, real_data, synth_data in [
-        ('Tmin', tmin_real,  tmin_synth),
-        ('Tmax', tmax_real,  tmax_synth),
-    ]:
-        # 2 rows (Real / Simulated) × 3 cols (Std, p95, IQR)
-        fig, axes = plt.subplots(2, n_stats_A, figsize=(18, 10))
-
-        for col_idx, (stat_name, stat_fn) in enumerate(STATS_A.items()):
-            real_stat  = stat_fn(real_data)
-            synth_stat = stat_fn(synth_data)
-
-            all_vals = np.concatenate([
-                real_stat.flatten(), synth_stat.flatten()])
-            all_vals = all_vals[~np.isnan(all_vals)]
-            vmin = np.percentile(all_vals, 2)  if len(all_vals) > 0 else -1
-            vmax = np.percentile(all_vals, 98) if len(all_vals) > 0 else  1
-
-            for row_idx, (label, data_stat) in enumerate([
-                ('Real',      real_stat),
-                ('Simulated', synth_stat),
-            ]):
-                ax = axes[row_idx, col_idx]
-                im = ax.pcolormesh(
-                    coords_rescaled, coords_rescaled, data_stat,
-                    cmap='viridis', vmin=vmin, vmax=vmax, shading='auto')
-                ax.set_title(f'{label} — {stat_name}',
-                             fontweight='bold', fontsize=10)
-                ax.set_xlabel('Longitude (rescaled)', fontsize=8)
-                ax.set_ylabel('Latitude (rescaled)',  fontsize=8)
-                plt.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
-
-        plt.suptitle(
-            f"Tile {tile_idx} — {field_name}: Real vs Simulated "
-            f"[Spatial maps]\n"
-            f"[{lat_min:.1f}°,{lat_max:.1f}°N] × "
-            f"[{lon_min:.1f}°,{lon_max:.1f}°E]  |  R={actual_reps}\n"
-            f"Same color scale per column  |  "
-            f"Note: Median excluded (≈0 by construction for Gaussianized data)",
-            fontsize=11, fontweight='bold')
-        plt.tight_layout(rect=[0, 0, 1, 0.92])
-
-        fname = os.path.join(
-            plots_dir,
-            f"real_vs_synthetic_spatial_tile{tile_idx}_{field_name}.png")
-        plt.savefig(fname, dpi=300, bbox_inches='tight')
-        plt.close()
-        print(f"    ✓ {fname.split('/')[-1]}")
-
-
-# =====================================================================
-# PART B: Spatial min/max per replicate distribution comparison
+#   Spatial min/max per replicate distribution comparison
 #   For each replicate r: compute spatial min and max across 16×16 pixels
 #   Compare real vs synthetic distributions of these spatial extremes
 #   Fields: Tmin (spatial min & max) and Tmax (spatial min & max)
 # =====================================================================
 print(f"\n[PART B] Spatial min/max per replicate distributions "
       f"({len(tiles_to_plot)} tiles)...")
-
-from scipy.stats import gaussian_kde
 
 for tile_idx in tiles_to_plot:
     print(f"  [PLOT B] Tile {tile_idx}...")
@@ -1353,171 +1230,31 @@ print("  Creating regional maps showing parameter variation across tiles")
 print("="*70)
 
 # Auto-detect tile grid layout from n_tiles
-if n_tiles == 1:
-    tile_grid_rows, tile_grid_cols = 1, 1
-elif n_tiles == 9:
-    tile_grid_rows, tile_grid_cols = 3, 3
-elif n_tiles == 10:
-    tile_grid_rows, tile_grid_cols = 2, 5
-elif n_tiles == 6:
-    tile_grid_rows, tile_grid_cols = 3, 2
-elif n_tiles == 121:
-    tile_grid_rows, tile_grid_cols = 11, 11
-elif n_tiles == 88:
-    tile_grid_rows, tile_grid_cols = 8, 11
-else:
-    raise ValueError(f"Unsupported n_tiles={n_tiles}")
+# if n_tiles == 1:
+#     tile_grid_rows, tile_grid_cols = 1, 1
+# elif n_tiles == 9:
+#     tile_grid_rows, tile_grid_cols = 3, 3
+# elif n_tiles == 10:
+#     tile_grid_rows, tile_grid_cols = 2, 5
+# elif n_tiles == 6:
+#     tile_grid_rows, tile_grid_cols = 3, 2
+# elif n_tiles == 121:
+#     tile_grid_rows, tile_grid_cols = 11, 11
+# elif n_tiles == 88:
+#     tile_grid_rows, tile_grid_cols = 8, 11
+# else:
+#     raise ValueError(f"Unsupported n_tiles={n_tiles}")
+
+if n_tiles != 88:
+    raise ValueError(
+        f"Expected the 88-tile SST application dataset, found {n_tiles} tiles."
+    )
+
+tile_grid_rows, tile_grid_cols = 8, 11
 
 spatial_param_dir = os.path.join(plots_dir, "spatial_parameter_maps")
 os.makedirs(spatial_param_dir, exist_ok=True)
 
-# def get_color_bounds(p_idx, param_values, bounds_tuple,
-#                      narrow_threshold=0.02, manual_ranges=None):
-#     if manual_ranges and p_idx in manual_ranges:
-#         vmin, vmax = manual_ranges[p_idx]
-#         cmap = 'RdBu_r' if (vmin < 0 < vmax) else 'viridis'
-#         return vmin, vmax, cmap
-#     if p_idx < len(bounds_tuple):
-#         bounds = bounds_tuple[p_idx]
-#         if isinstance(bounds, (list, tuple)) and len(bounds) == 2:
-#             prior_min, prior_max = float(bounds[0]), float(bounds[1])
-#         else:
-#             v = float(bounds[0]) if isinstance(bounds,(list,tuple)) else float(bounds)
-#             return v, v, 'viridis'
-#     else:
-#         prior_min = float(np.nanmin(param_values))
-#         prior_max = float(np.nanmax(param_values))
-#     data_min  = float(np.nanmin(param_values))
-#     data_max  = float(np.nanmax(param_values))
-#     data_range  = data_max - data_min
-#     prior_range = prior_max - prior_min
-#     if prior_range > 0 and data_range / prior_range < narrow_threshold:
-#         pad  = max(data_range * 0.5, prior_range * 0.005)
-#         vmin = max(prior_min, data_min - pad)
-#         vmax = min(prior_max, data_max + pad)
-#     else:
-#         vmin, vmax = prior_min, prior_max
-#     cmap = 'RdBu_r' if (vmin < 0 < vmax) else 'viridis'
-#     return vmin, vmax, cmap
-
-# manual_ranges = {8: (0.01, 0.999), 9: (0.01, 0.999)}
-# print(f"  Manual ranges: gamma1 (idx 8), gamma2 (idx 9) -> [0.01, 0.999]")
-
-# # ── Individual maps ─────────────────────────────────────────
-# for p_idx, p_name in enumerate(parameter_names):
-#     print(f"  [MAP] {p_name}...")
-#     param_values = post_medians[:, p_idx]
-
-#     param_grid = np.full((tile_grid_rows, tile_grid_cols), np.nan)
-#     for tile_idx in range(n_tiles):
-#         param_grid[tile_idx // tile_grid_cols,
-#                    tile_idx  % tile_grid_cols] = param_values[tile_idx]
-
-#     vmin, vmax, cmap = get_color_bounds(p_idx, param_values, bounds_tuple,
-#                                          manual_ranges=manual_ranges)
-
-#     fig, ax = plt.subplots(figsize=(2.5*tile_grid_cols + 2, 2.5*tile_grid_rows + 3))
-
-#     im = ax.pcolormesh(
-#         np.arange(tile_grid_cols + 1),
-#         np.arange(tile_grid_rows + 1),
-#         param_grid,
-#         cmap=cmap, vmin=vmin, vmax=vmax,
-#         edgecolors='white', linewidth=2, shading='flat')
-
-#     # Tile labels
-#     for tile_idx in range(n_tiles):
-#         row = tile_idx // tile_grid_cols
-#         col = tile_idx  % tile_grid_cols
-#         value = param_values[tile_idx]
-#         if not np.isnan(value):
-#             norm_val = (value - vmin) / (vmax - vmin) if vmax > vmin else 0.5
-#             text_color = 'white' if norm_val < 0.5 else 'black'
-#             ax.text(col + 0.5, row + 0.5, f'{value:.3f}',
-#                     ha='center', va='center',
-#                     fontsize=11, fontweight='bold', color=text_color)
-
-#     # Lat/lon ticks (auto-scaled)
-#     lon_labels, lat_labels = [], []
-#     for col in range(tile_grid_cols):
-#         ti = tiles[col]
-#         lon_labels.append(
-#             f"{ti.get('lon_min_deg', ti.get('lon_min', 0.)):.1f}-"
-#             f"{ti.get('lon_max_deg', ti.get('lon_max', 0.)):.1f}E")
-#     for row in range(tile_grid_rows):
-#         ti = tiles[row * tile_grid_cols]
-#         lat_labels.append(
-#             f"{ti.get('lat_min_deg', ti.get('lat_min', 0.)):.1f}-"
-#             f"{ti.get('lat_max_deg', ti.get('lat_max', 0.)):.1f}N")
-
-#     ax.set_xticks([c + 0.5 for c in range(tile_grid_cols)])
-#     ax.set_yticks([r + 0.5 for r in range(tile_grid_rows)])
-#     ax.set_xticklabels(lon_labels, fontsize=9, rotation=20)
-#     ax.set_yticklabels(lat_labels[::-1], fontsize=9)
-#     ax.set_xlabel('Longitude', fontsize=11, fontweight='bold')
-#     ax.set_ylabel('Latitude',  fontsize=11, fontweight='bold')
-#     ax.invert_yaxis()
-
-#     cbar = plt.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
-#     cbar.set_label(f'{p_name}', fontsize=11, fontweight='bold')
-#     plt.title(f'{p_name}', fontsize=16, fontweight='bold', pad=15)
-#     plt.tight_layout()
-#     filename = os.path.join(spatial_param_dir, f"spatial_map_{p_name}.png")
-#     plt.savefig(filename, dpi=300, bbox_inches='tight')
-#     plt.close()
-
-# print(f"\n[STEP 11] Created {len(parameter_names)} spatial parameter maps")
-
-# # ── Combined 2x5 panel of all 10 parameters ─────────────────
-# # Wider shared range for alpha1/alpha2 so small differences don't
-# # read as dramatic color swings; no per-pixel numbers (color only).
-# manual_ranges_combined = {
-#     6: (1.5, 3.0),      # alpha1 — shared wider scale
-#     7: (1.5, 3.0),      # alpha2 — same scale as alpha1
-#     8: (0.01, 0.999),   # gamma1
-#     9: (0.01, 0.999),   # gamma2
-# }
-# fig, axes = plt.subplots(2, 5, figsize=(25, 10))
-# axes = axes.flatten()
-# for p_idx, p_name in enumerate(parameter_names):
-#     ax = axes[p_idx]
-#     param_values = post_medians[:, p_idx]
-#     param_grid = np.full((tile_grid_rows, tile_grid_cols), np.nan)
-#     for tile_idx in range(n_tiles):
-#         param_grid[tile_idx // tile_grid_cols,
-#                    tile_idx  % tile_grid_cols] = param_values[tile_idx]
-#     vmin, vmax, cmap = get_color_bounds(p_idx, param_values, bounds_tuple,
-#                                          manual_ranges=manual_ranges_combined)
-#     im = ax.pcolormesh(
-#         np.arange(tile_grid_cols + 1),
-#         np.arange(tile_grid_rows + 1),
-#         param_grid,
-#         cmap=cmap, vmin=vmin, vmax=vmax,
-#         edgecolors='gray', linewidth=1, shading='flat')
-#     # for tile_idx in range(n_tiles):
-#     #     row = tile_idx // tile_grid_cols
-#     #     col = tile_idx  % tile_grid_cols
-#     #     value = param_values[tile_idx]
-#     #     if not np.isnan(value):
-#     #         norm_val = (value - vmin) / (vmax - vmin) if vmax > vmin else 0.5
-#     #         text_color = 'white' if norm_val < 0.5 else 'black'
-#     #         ax.text(col + 0.5, row + 0.5, f'{value:.2f}',
-#     #                 ha='center', va='center',
-#     #                 fontsize=7, fontweight='bold', color=text_color)
-#     ax.invert_yaxis()
-#     ax.set_xticks([])
-#     ax.set_yticks([])
-#     ax.set_title(f'{p_name}', fontweight='bold', fontsize=11)
-#     plt.colorbar(im, ax=ax, fraction=0.046)
-
-# plt.suptitle('Spatial Distribution of All Parameters',
-#              fontsize=16, fontweight='bold')
-# plt.tight_layout(rect=[0, 0, 1, 0.97])
-# plt.savefig(os.path.join(plots_dir, "spatial_maps_all_parameters_combined.png"),
-#             dpi=300, bbox_inches='tight')
-# plt.close()
-# print("    Saved combined panel")
-# post_map : (n_tiles, n_params) MAP estimates (constrained)
 post_map = map_constrained   # already computed in Step 6B
 
 def robust_bounds(vals, lo_pct=2, hi_pct=98):
@@ -1566,7 +1303,7 @@ except Exception:
 spatial_param_dir = os.path.join(plots_dir, "spatial_parameter_maps")
 os.makedirs(spatial_param_dir, exist_ok=True)
 
-for p_idx, p_name in enumerate(parameter_names):
+for p_idx, p_name in enumerate(psym(parameter_names)):
     vals = post_map[:, p_idx]
     grid = np.full((tile_grid_rows, tile_grid_cols), np.nan)
     for t in range(n_tiles):
@@ -1633,20 +1370,11 @@ plt.savefig(os.path.join(plots_dir,
             dpi=300, bbox_inches='tight')
 plt.close()
 # ── Select which tiles get the (expensive) chi diagnostics ──
-if n_tiles == 121:
-    # 11x11 grid, tile_id = row*11 + col.
-    # Corners + center (5 tiles):
-    # CHI_TILES = [0, 10, 60, 110, 120]
-    # For a 3x3 spread (9 tiles) instead, comment the line above and use:
-    CHI_TILES = [0, 5, 10, 55, 60, 65, 110, 115, 120]
-if n_tiles == 88:
-    CHI_TILES = [0, 5, 10, 44, 49, 54, 77, 82, 87]
-else:
-    CHI_TILES = list(range(n_tiles))
+CHI_TILES = [0, 5, 10, 44, 49, 54, 77, 82, 87]
 print(f"\n[CHI] Chi diagnostics (Steps 12A/12) will run on tiles: {CHI_TILES}")
 
 # =====================================================================
-# STEP 12A: DRAW 100 INDEPENDENT POSTERIORS PER TILE  (CORRECTED)
+# STEP 12A: DRAW 100 INDEPENDENT POSTERIORS PER TILE
 # =====================================================================
 print("\n" + "="*70)
 print("STEP 12A: DRAWING 100 INDEPENDENT POSTERIORS PER TILE")
@@ -1686,15 +1414,14 @@ for tile_idx in CHI_TILES:
 
         # ── 1. Sample n_pp_samples unconstrained samples ──────
         # Use "x" key — the adapter renames it to "summary_variables"
-        # This matches sample_posteriors() in evaluation.py exactly
         raw_out = approximator.sample(
             num_samples=n_pp_samples,
             conditions={"x": x_tile.astype(np.float64)})
 
-        # Debug shape on first draw of first tile only
+        # check shape on first draw of first tile only
         if draw_idx == 0 and tile_idx == 0:
             for k, v in raw_out.items():
-                print(f"    [DEBUG] sample key='{k}' shape={np.array(v).shape}")
+                print(f" sample key='{k}' shape={np.array(v).shape}")
 
         # Extract unconstrained samples — robust to key name and shape
         raw_arr = np.array(
@@ -1783,7 +1510,7 @@ for tile_idx in CHI_TILES:
 print(f"\n[STEP 12A] ✓ Done → {pp_cache_dir}/")
 
 # =====================================================================
-# STEP 12: SPATIAL CHI MEASURE (CORRECTED — chi computed once per estimator)
+# STEP 12: SPATIAL CHI MEASURE (chi computed once per estimator)
 # =====================================================================
 print("\n" + "="*70)
 print("STEP 12: SPATIAL CHI MEASURE DIAGNOSTIC")
@@ -1988,10 +1715,6 @@ seed_pairs     = 42
 u_vals_fixed   = [0.10, 0.80]
 thresholds     = np.linspace(0.01, 0.99, 40)
 fields         = ['11', '22', '12']
-# field_labels   = {'11':'Tmin–Tmin (χ₁₁)',
-#                   '22':'Tmax–Tmax (χ₂₂)',
-#                   '12':'Tmin–Tmax (χ₁₂)'}
-# field_ylabels  = {'11':'χ̂₁₁', '22':'χ̂₂₂', '12':'χ̂₁₂'}
 field_labels  = {'11': r'$T_{\min}$–$T_{\min}$ ($\chi_{11}$)',
                  '22': r'$T_{\max}$–$T_{\max}$ ($\chi_{22}$)',
                  '12': r'$T_{\min}$–$T_{\max}$ ($\chi_{12}$)'}
@@ -2012,14 +1735,8 @@ real_line_kw    = dict(color='steelblue', lw=2, marker='o', markersize=3,
                        label='Real SST (empirical χ̂)', zorder=3)
 real_band_color = 'steelblue'
 
-# estimator_styles = [
-#     ('median', 'tomato',      'Median (50th pct of 100 draws)'),
-#     ('mean',   'forestgreen', 'Mean (50th pct of 100 draws)'),
-#     ('map',    'purple',      'MAP (50th pct of 100 draws)'),
-# ]
-
 estimator_styles = [
-    ('map', 'tomato', 'MAP estimate'),   # MAP only — mean/median removed
+    ('map', 'tomato', 'MAP estimate'),   
 ]
 band_alpha = 0.18
 
@@ -2042,7 +1759,7 @@ for tile_idx in CHI_TILES:
     pp_file = os.path.join(pp_cache_dir,
                            f"pp_posteriors_tile{tile_idx}.npz")
     if not os.path.exists(pp_file):
-        print(f"  ⚠️  {pp_file} not found — run Step 12A first. Skipping.")
+        print(f"   {pp_file} not found — run Step 12A first. Skipping.")
         continue
 
     pp_data    = np.load(pp_file, allow_pickle=True)
@@ -2264,7 +1981,7 @@ for tile_idx in CHI_TILES:
                             color=real_band_color, alpha=0.20,
                             label=f'Real 95% CI (bootstrap, n={n_boot})')
 
-            # Compute 100 chi(u) curves ONCE per estimator, cache
+            # Compute and cache 100 chi(u) curves per estimator
             pp_u_cache = {}
             for est_name, color, label in estimator_styles:
                 param_vecs = estimator_params[est_name]
@@ -2274,7 +1991,7 @@ for tile_idx in CHI_TILES:
                     idx_i, idx_j, thresholds,
                     R_pp=R_pp, lower_tail=False)
                 pp_u_cache[est_name] = chi_curves
-                chi_curves_to_save[f"plot4_{row_idx}_{field}_{est_name}_chimat"] = chi_curves  # plot5 → "plot5_..."
+                chi_curves_to_save[f"plot4_{row_idx}_{field}_{est_name}_chimat"] = chi_curves  
             # Bands first (reversed)
             for est_name, color, label in reversed(estimator_styles):
                 chi_curves = pp_u_cache[est_name]
@@ -2405,8 +2122,7 @@ for tile_idx in CHI_TILES:
                  dpi=300, bbox_inches='tight')
     plt.close(fig5)
     print(f"  [PLOT 5] ✓ chi_vs_l_singlepair_tile{tile_idx}.png")
-    # Save ALL computed model chi-curve matrices so plots can be restyled
-    # later without re-simulating (the expensive R_pp=10000 step).
+    # Save ALL computed model chi-curve matrices (the expensive R_pp=10000 step).
     np.savez_compressed(
         os.path.join(chi_cache_dir, f"chi_curves_tile{tile_idx}.npz"),
         thresholds=thresholds, h_exact_vals=np.array(h_exact_vals),
@@ -2422,7 +2138,7 @@ print(f"  Chi cache     → {chi_cache_dir}/")
 print(f"  PP posteriors → {pp_cache_dir}/")
 
 # =====================================================================
-# Final Summary  (replace the Settings block at the bottom)
+# Final Summary
 # =====================================================================
 print("\n" + "="*70)
 print("COMPLETE!")
@@ -2452,12 +2168,12 @@ print(f"  Real data R             = {actual_reps}")
 print(f"  Training R range        = [{MIN_nr_replicates}, {MAX_nr_replicates}]")
 
 if n_nan_after == posteriors_bt.size:
-    print(f"\n❌ ALL POSTERIORS ARE NaN")
+    print(f"\n ALL POSTERIORS ARE NaN")
     print(f"   → Check diagnostic_report.txt for details")
     print(f"   → Mismatch status: {mismatch_status}")
 else:
     n_valid = posteriors_bt.size - n_nan_after
-    print(f"\n✅ {n_valid}/{posteriors_bt.size} valid posterior samples "
+    print(f"\n {n_valid}/{posteriors_bt.size} valid posterior samples "
           f"({100*n_valid/posteriors_bt.size:.1f}%)")
 
 print("="*70)
