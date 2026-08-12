@@ -1,6 +1,6 @@
-# Source code for *"Efficient Approximate Bayesian Inference for a Complex Multivariate Spatial Extremes Model using BayesFlow"*.
+# Source code for *"Amortized Bayesian Inference for a Complex Multivariate Spatial Extremes Model using BayesFlow"*.
 
-This repository contains the source code and replication files for *"Efficient Approximate Bayesian Inference for a Complex Multivariate Spatial Extremes Model using BayesFlow"*, including simulation studies based on the [BayesFlow](https://github.com/bayesflow-org/bayesflow) framework, pretrained neural posterior estimators for reproducing the experiments without retraining, and an application to Arabian Sea sea-surface temperature (SST) data.
+This repository contains the source code and replication files for *"Amortized Bayesian Inference for a Complex Multivariate Spatial Extremes Model using BayesFlow"*, including simulation studies based on the [BayesFlow](https://github.com/bayesflow-org/bayesflow) framework, pretrained neural posterior estimators for reproducing the experiments without retraining, and an application to Arabian Sea sea-surface temperature (SST) data.
 
 The implementation is written in Python using JAX, Keras, and BayesFlow 2.
 
@@ -11,40 +11,7 @@ The implementation is written in Python using JAX, Keras, and BayesFlow 2.
 We recommend creating a dedicated Conda environment so that the dependencies required by this repository do not interfere with an existing Python installation.
 
 
-
-The complete software environment used for the experiments reported in the manuscript is provided in
-
-
-
-```text
-
-environment.yml
-
-```
-
-
-
-Create the environment with
-
-
-
-```bash
-
-conda env create -f environment.yml
-
-```
-
-
-
-and activate it using
-
-
-
-```bash
-
-conda activate new_jax_env
-
-```
+The complete software environment used for the experiments reported in the manuscript is provided in `environment.yml`.
 
 
 
@@ -74,150 +41,28 @@ Although the code can be adapted to other hardware, a modern GPU is strongly rec
 
 ## Repository structure
 
+The repository is organised into:
 
-
-```text
-
-BayesFlowSpatialExtremes/
-
-│
-
-├── config_files/
-
-│   └── base_config.yaml          Base configuration file
-
-│
-
-├── src/
-
-│   ├── dataloaders/              Model simulators and data generation
-
-│   ├── model/                    Neural-network architectures
-
-│   └── utils/                    Utility functions
-
-│
-
-├── application/
-
-│   ├── data/
-
-│   │   ├── X_biweekly.npy
-
-│   │   └── X_biweekly_meta.pkl
-
-│   │
-
-│   └── inference_diagnostics.py
-
-│
-
-├── pretrained_models/
-
-│   ├── Bivariate_GP/
-
-│   └── Spatial_Extremes/
-
-│
-
-├── figures/
-
-│
-
-├── train.py                      Main training script
-
-│
-
-├── environment.yml
-
-├── LICENSE
-
-└── README.md
-
-```
+- `config_files/` – configuration files for the simulation and training experiments,
+- `src/dataloaders/` – model simulators and data-generation routines,
+- `src/model/` – neural-network architectures,
+- `src/utils/` – utility functions for training, inference, and evaluation,
+- `application/` – preprocessed SST data and code for posterior inference and diagnostics,
+- `pretrained_models/` – pretrained models for the bivariate Gaussian-process benchmark and spatial extremes model,
+- `train.py` – main script for training the neural posterior estimators.
 
 
 
 ---
 
+## Reproducing the experiments
 
+The repository supports two workflows:
 
-## Getting started
+- Using the provided pretrained models to reproduce the posterior inference, diagnostics, and real-data application.
+- Training neural posterior estimators from scratch using online simulation.
 
-
-
-The repository supports two workflows.
-
-
-
-### Using a pretrained model
-
-
-
-Example pretrained models are provided for both the bivariate Gaussian-process benchmark and the multivariate spatial extremes model.
-
-
-
-The script
-
-
-
-```text
-
-application/inference_diagnostics.py
-
-```
-
-
-
-illustrates how to
-
-
-
-- load a pretrained neural posterior estimator,
-
-- generate posterior samples,
-
-- reproduce the SST application, and
-
-- generate the diagnostic plots reported in the manuscript,
-
-
-
-without repeating the full neural-network training.
-
-
-
-### Training from scratch
-
-
-
-Training uses online simulation, where parameter–dataset pairs are generated on-the-fly during optimization rather than being stored in advance.
-
-
-
-The supplied configuration file controls
-
-
-
-- the statistical model,
-
-- the parameters to estimate,
-
-- the neural-network architecture,
-
-- the simulation settings, and
-
-- the training configuration.
-
-
-
-The same training pipeline is used for both statistical models considered in the manuscript.
-
-
-
-Training neural posterior estimators involves stochastic optimization together with GPU computations and JAX compilation. Consequently, small numerical differences between runs are expected, although these do not materially affect the qualitative conclusions reported in the manuscript.
-
+The script `application/inference_diagnostics.py` illustrates how to load a pretrained model, generate posterior samples, and reproduce the SST application presented in the manuscript.
 
 
 ---
@@ -225,7 +70,6 @@ Training neural posterior estimators involves stochastic optimization together w
 
 
 ## Supporting and citing
-
 
 
 If you use this repository in your research, please cite
@@ -239,19 +83,3 @@ If you use this repository in your research, please cite
 
 
 (The bibliographic information will be updated after publication.)
-
-
-
----
-
-
-
-## License
-
-
-
-This project is released under the MIT License.
-
-
-
-See the `LICENSE` file for details.
