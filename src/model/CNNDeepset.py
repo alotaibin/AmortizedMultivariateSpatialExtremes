@@ -49,17 +49,18 @@ class CNNDeepSetModel(keras.Model):
     def call(self, inputs):
         B, G, _, F = ops.shape(inputs)
         R_max = F // 2
-        inputs_reshaped = ops.reshape(inputs, [B, R_max, G, G, 2])
+        inputs_reshaped = ops.reshape(inputs, [B, G, G, R_max, 2])  
+        inputs_reshaped = ops.transpose(inputs_reshaped, [0, 3, 1, 2, 4])  
         cnn_features = ops.reshape(inputs_reshaped, [-1, G, G, 2])
         cnn_features = self.cnn(cnn_features)
         cnn_features = ops.reshape(cnn_features, [B, R_max, -1])
         mask = ops.sum(ops.abs(inputs_reshaped), axis=[2, 3, 4]) > 0
-        R_i = ops.sum(ops.cast(mask, "int32"), axis=1)
+        R_i = ops.sum(ops.cast(mask, "int64"), axis=1)
         masked_features = ops.where(mask[..., None], cnn_features, 0.0)
         phi_out = self.phi(masked_features)
         summed = ops.sum(phi_out, axis=1)
-        aggregated = summed / (ops.cast(ops.maximum(R_i, 1), "float32")[:, None] + 1e-8)
-        log_R = ops.log(ops.cast(ops.maximum(R_i, 1), "float32") + 1e-8)[:, None]
+        aggregated = summed / (ops.cast(ops.maximum(R_i, 1), "float64")[:, None] + 1e-8)
+        log_R = ops.log(ops.cast(ops.maximum(R_i, 1), "float64") + 1e-8)[:, None]
         aggregated_with_R = ops.concatenate([aggregated, log_R], axis=1)
         return self.rho(aggregated_with_R)
     
