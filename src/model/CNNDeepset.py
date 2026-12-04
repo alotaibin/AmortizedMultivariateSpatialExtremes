@@ -22,7 +22,7 @@ class CNNDeepSetModel(keras.Model):
         rho_sizes=(128, 20)
     ):
         super().__init__()
-        
+
         # Build CNN layers dynamically
         cnn_layers = []
         for i, (channels, kernel) in enumerate(zip(conv_channels, conv_kernels)):
@@ -33,24 +33,25 @@ class CNNDeepSetModel(keras.Model):
                 cnn_layers.append(layers.MaxPooling2D((2, 2)))
         cnn_layers.append(layers.GlobalAveragePooling2D())
         self.cnn = keras.Sequential(cnn_layers)
-        
+
         # Build phi layers dynamically
         phi_layers = []
         for size in phi_sizes:
             phi_layers.append(layers.Dense(size, activation="relu"))
         self.phi = keras.Sequential(phi_layers)
-        
+
         # Build rho layers dynamically
         rho_layers = []
         for size in rho_sizes:
             rho_layers.append(layers.Dense(size, activation="relu" if size != rho_sizes[-1] else None))
         self.rho = keras.Sequential(rho_layers)
-    
+        self.summary_dim = rho_sizes[-1]  # number of summary statistics
+
     def call(self, inputs):
         B, G, _, F = ops.shape(inputs)
         R_max = F // 2
-        inputs_reshaped = ops.reshape(inputs, [B, G, G, R_max, 2])  
-        inputs_reshaped = ops.transpose(inputs_reshaped, [0, 3, 1, 2, 4])  
+        inputs_reshaped = ops.reshape(inputs, [B, G, G, R_max, 2])
+        inputs_reshaped = ops.transpose(inputs_reshaped, [0, 3, 1, 2, 4])
         cnn_features = ops.reshape(inputs_reshaped, [-1, G, G, 2])
         cnn_features = self.cnn(cnn_features)
         cnn_features = ops.reshape(cnn_features, [B, R_max, -1])
@@ -63,23 +64,20 @@ class CNNDeepSetModel(keras.Model):
         log_R = ops.log(ops.cast(ops.maximum(R_i, 1), "float64") + 1e-8)[:, None]
         aggregated_with_R = ops.concatenate([aggregated, log_R], axis=1)
         return self.rho(aggregated_with_R)
-    
+
     def compute_output_shape(self, input_shape):
-        return (input_shape[0], 20)
-    
+        return (input_shape[0], self.summary_dim)
+
     def compute_metrics(self, summary_variables, stage="training"):
         outputs = self(summary_variables)
         return {"outputs": outputs}
-    
+
 if __name__ == '__main__':
-    
-    # Example usage
-    model = CNNDeepSetModel()
-    
-    # Custom architecture with multiple phi layers
+
+    # Example: the architecture used in the paper
     model = CNNDeepSetModel(
         conv_channels=(32, 64, 128),
-        conv_kernels=(3, 3, 5),
-        phi_sizes=(256, 128),  
-        rho_sizes=(256, 128, 20)
+        conv_kernels=(3, 5, 6),
+        phi_sizes=(128,),
+        rho_sizes=(128, 30)
     )
