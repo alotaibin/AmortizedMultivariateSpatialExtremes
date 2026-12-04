@@ -1,41 +1,39 @@
-prng_key: 2135161 #9990469
-train_only_dl_du: False 
+# Settings for train.py. The network architecture, learning rate and clipping threshold
+prng_key: 2135161
+train_only_dl_du: false
 
 model_config:
-  model_type: yan
+  model_type: yan   # spatial extremes model of Gong and Huser (2022); "gp" for the Gaussian process benchmark
   parameter_names: [phi1, phi2, phi12, rho12, du, dl, alpha1, alpha2, gamma1, gamma2]
   bounds_list:
-        - [phi1,   [0.05, 10]]
-        - [phi2,   [0.05, 10]]
-        - [phi12,  0.01]   
-        - [du,     [0.01, 0.99]]
-        - [dl,     [0.01, 0.99]]
-        - [alpha1, [0.01, 9.99]]
-        - [alpha2, [0.01, 9.99]]
-        - [gamma1, [0.01, 0.99]]
-        - [gamma2, [0.01, 0.99]]
+    - [phi1,   [0.1, 10]]
+    - [phi2,   [0.1, 10]]
+    - [phi12,  0.01]
+    - [du,     [0.01, 0.99]]
+    - [dl,     [0.01, 0.99]]
+    - [alpha1, [0.01, 9.99]]
+    - [alpha2, [0.01, 9.99]]
+    - [gamma1, [0.01, 0.99]]
+    - [gamma2, [0.01, 0.99]]
+
 simulation_config:
   GRID_SIZE: 16
   MIN_nr_replicates: 1000
   MAX_nr_replicates: 3000
   batch_size: 64
-  nr_iterations: 250000
+  nr_iterations: 300000
+
 summary_network_config:
-  model_name: CNNDeepSetModel  
+  model_name: CNNDeepSetModel
   conv_channels: [32, 64, 128]
-  conv_kernels: [3, 3, 5]
-  phi_sizes: [256, 128]
-  rho_sizes: [256, 128, 30]
-  dropout_rate: 0.05
+  conv_kernels: [3, 5, 6]
+  phi_sizes: [128]
+  rho_sizes: [128, 30]
+
 inference_network_config:
   num_coupling_layers: 6
-train_config:
-  n_iterations: 40001 
-val_config:
-  val_freq: 500
-  val_n_batches: 20
+
 optimizer:
   lr: 0.001
-  clipnorm: 5.0
-  gradient_accumulation_steps: None
- 
+  clipnorm: 1.0
+  gradient_accumulation_steps: null
