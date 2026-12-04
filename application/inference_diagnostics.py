@@ -23,7 +23,7 @@ from src.utils.transform_bounded_to_unbounded_and_reverse import (
     unconstrained_to_constrained_yan
 )
 from src.dataloaders.yan_model_simulation_script import vec_simulator as yan_simulator
-from src.dataloaders.yan_model_simulation_script import vectorized_sample_prior 
+from src.dataloaders.yan_model_simulation_script import vectorized_sample_prior
 
 # =====================================================================
 # Paths and application settings
@@ -153,7 +153,7 @@ individual_plots_dir = os.path.join(
 os.makedirs(individual_plots_dir, exist_ok=True)
 
 # =====================================================================
-# DIAGNOSTIC: Load and inspect real data
+# Load and inspect the SST data
 # =====================================================================
 print("\n" + "="*70)
 print("DIAGNOSTIC: INSPECTING REAL DATA")
@@ -164,12 +164,11 @@ meta = np.load(REAL_META_PATH, allow_pickle=True)
 
 n_tiles = Xreal_np.shape[0]
 actual_reps = int(meta.get('actual_reps', meta.get('max_reps', 0)))
-# Check if 'tiles' exists, if not create dummy tile info
+# Placeholder tile information if the metadata has none
 if 'tiles' in meta:
     tiles = meta['tiles']
 else:
     print("WARNING: 'tiles' not found in metadata, creating placeholder...")
-    # Create dummy tile info
     tiles = []
     for tile_idx in range(n_tiles):
         tiles.append({
@@ -186,7 +185,7 @@ print(f"Actual replicates: {actual_reps}")
 print(f"Gaussianization method: {meta.get('gaussianize_method', 'NOT SPECIFIED')}")
 print(f"Deseasonalization: {meta.get('deseasonalization_method', 'NOT SPECIFIED')}")
 
-# Check data statistics - SEPARATED BY X1 (Tmin) and X2 (Tmax)
+# Summary statistics of the two fields (X1 = Tmin, X2 = Tmax)
 tile0 = Xreal_np[0, :, :, :2*actual_reps]
 tmin_tile0 = tile0[:, :, 0::2]  # Even channels
 tmax_tile0 = tile0[:, :, 1::2]  # Odd channels
@@ -218,7 +217,7 @@ print("="*70)
 summary_net = CNNDeepSetModel(
     conv_channels=summary_network_config['conv_channels'],
     conv_kernels=summary_network_config['conv_kernels'],
-    phi_sizes=summary_network_config['phi_sizes'],  
+    phi_sizes=summary_network_config['phi_sizes'],
     rho_sizes=summary_network_config['rho_sizes']
 )
 
@@ -253,17 +252,17 @@ approximator.build({
 })
 
 approximator.load_weights(MODEL_PATH)
-print("[LOAD] ✓ Weights loaded")
+print("[LOAD] Weights loaded")
 
 dummy_data = {
     "x": np.zeros((1, GRID_SIZE, GRID_SIZE, 2 * MAX_nr_replicates), dtype=np.float64),
     "theta": np.zeros((1, num_params), dtype=np.float64)
 }
 _ = approximator.adapter(dummy_data, inverse=False)
-print("[INIT] ✓ Adapter initialized")
+print("[INIT] Adapter initialized")
 
 # =====================================================================
-# STEP 1: CNN summaries for REAL data
+# Step 1: summary statistics of the observed data
 # =====================================================================
 print("\n" + "="*70)
 print("STEP 1: CNN SUMMARIES - REAL DATA")
@@ -290,7 +289,7 @@ print(f"  Range: [{np.nanmin(cnn_real_np):.4f}, {np.nanmax(cnn_real_np):.4f}]")
 np.save(os.path.join(results_dir, "cnn_summaries_real.npy"), cnn_real_np)
 
 # =====================================================================
-# STEP 2: Generate synthetic data with SAME R
+# Step 2: simulated data with the same number of replicates
 # =====================================================================
 print("\n" + "="*70)
 print("STEP 2: CNN SUMMARIES - SYNTHETIC DATA")
@@ -298,7 +297,7 @@ print("="*70)
 
 n_synthetic = 1000
 print(f"\nGenerating {n_synthetic} synthetic samples...")
-print(f"  Using FIXED R = {actual_reps} (same as real data)")
+print(f"  Using R = {actual_reps} replicates (as in the observed data)")
 
 key = jax.random.PRNGKey(42)
 keys = jax.random.split(key, n_synthetic)
@@ -324,7 +323,7 @@ for b in range(0, n_synthetic, batch_size_sim):
     del X_batch
     gc.collect()
 
-X_synthetic_np = np.concatenate(X_synthetic_list, axis=0)   
+X_synthetic_np = np.concatenate(X_synthetic_list, axis=0)
 del X_synthetic_list
 gc.collect()
 
@@ -389,7 +388,7 @@ print(f"  Std ratio: {ratio_std:.2f}x")
 
 mismatch_status = "GOOD"
 if ratio_mean > 3:
-    print(f"\n  ❌ SEVERE MISMATCH: Real mean is {ratio_mean:.1f} stds away from synthetic!")
+    print(f"\n  SEVERE MISMATCH: the observed mean is {ratio_mean:.1f} standard deviations from the simulated mean")
     print(f"     This may lead to unstable posterior inference.")
     mismatch_status = "SEVERE"
 elif ratio_mean > 1:
@@ -415,19 +414,19 @@ with open(diagnostic_file, 'w') as f:
     f.write("="*80 + "\n")
     f.write("CENTRAL ARABIAN SEA SST DIAGNOSTIC REPORT\n")
     f.write("="*80 + "\n\n")
-    
+
     f.write("DATA INFORMATION:\n")
     f.write("-"*80 + "\n")
     f.write(f"Number of tiles: {n_tiles}\n")
     f.write(f"Actual replicates: {actual_reps}\n")
     f.write(f"Gaussianization method: {meta.get('gaussianize_method', 'NOT SPECIFIED')}\n")
     f.write(f"Deseasonalization: {meta.get('deseasonalization_method', 'NOT SPECIFIED')}\n\n")
-    
+
     f.write("Tile 0 statistics:\n")
     f.write(f"  X1 (Tmin): mean={np.nanmean(tmin_tile0):.6f}, std={np.nanstd(tmin_tile0):.6f}\n")
     f.write(f"  X2 (Tmax): mean={np.nanmean(tmax_tile0):.6f}, std={np.nanstd(tmax_tile0):.6f}\n")
     f.write(f"  Combined:  mean={np.nanmean(tile0):.6f}, std={np.nanstd(tile0):.6f}\n\n")
-    
+
     f.write("CNN SUMMARY COMPARISON:\n")
     f.write("-"*80 + "\n")
     f.write(f"Real data CNN:\n")
@@ -446,7 +445,7 @@ with open(diagnostic_file, 'w') as f:
 print(f"\n[SAVED] {diagnostic_file}")
 
 # =====================================================================
-# STEP 3: Plot CNN summary distributions
+# Step 3: distributions of the summary statistics
 # =====================================================================
 print("\n" + "="*70)
 print("STEP 3: PLOTTING CNN SUMMARY DISTRIBUTIONS")
@@ -457,58 +456,58 @@ tile_colors = plt.cm.tab20(np.linspace(0, 1, n_tiles))
 for panel_idx in range(3):
     start_idx = panel_idx * 10
     end_idx = min(start_idx + 10, 30)
-    
+
     fig, axes = plt.subplots(2, 5, figsize=(20, 8))
     axes = axes.flatten()
-    
+
     for i, summary_idx in enumerate(range(start_idx, end_idx)):
         ax = axes[i]
-        
+
         synthetic_vals = cnn_synthetic_np[:, summary_idx]
         synthetic_vals_clean = synthetic_vals[~np.isnan(synthetic_vals)]
-        
+
         if len(synthetic_vals_clean) > 10:
-            ax.hist(synthetic_vals_clean, bins=30, alpha=0.3, 
+            ax.hist(synthetic_vals_clean, bins=30, alpha=0.3,
                    color='gray', density=True, label='Synthetic')
-            
+
             try:
                 kde = gaussian_kde(synthetic_vals_clean)
-                x_range = np.linspace(synthetic_vals_clean.min(), 
+                x_range = np.linspace(synthetic_vals_clean.min(),
                                      synthetic_vals_clean.max(), 200)
                 ax.plot(x_range, kde(x_range), 'k-', lw=2, label='KDE')
             except Exception:
                 pass
-            
+
             for tile_idx in range(n_tiles):
                 real_val = cnn_real_np[tile_idx, summary_idx]
                 if not np.isnan(real_val):
-                    ax.axvline(real_val, color=tile_colors[tile_idx], 
+                    ax.axvline(real_val, color=tile_colors[tile_idx],
                              linestyle='--', linewidth=2, alpha=0.7,
                              label=f'Tile {tile_idx}' if i == 0 else '')
-        
+
         ax.set_title(f'Summary {summary_idx}', fontweight='bold')
         ax.set_xlabel('Value')
         ax.set_ylabel('Density')
         ax.grid(True, alpha=0.3)
-        
+
         if i == 0:
             ax.legend(fontsize=5, loc='upper right', ncol=2)
-    
+
     for i in range(end_idx - start_idx, 10):
         axes[i].axis('off')
-    
+
     plt.suptitle(f'CNN Summary Distributions: {start_idx}-{end_idx-1} ({n_tiles} tiles)',
                 fontsize=16, fontweight='bold')
     plt.tight_layout()
-    
+
     plot_filename = os.path.join(plots_dir, f'cnn_summary_distributions_panel_{panel_idx+1}.png')
     plt.savefig(plot_filename, dpi=300, bbox_inches='tight')
     plt.close()
-    
-    print(f"[PLOT] ✓ Panel {panel_idx+1}")
+
+    print(f"[PLOT] Panel {panel_idx+1}")
 
 # =====================================================================
-# STEP 4: Run inference
+# Step 4: posterior sampling
 # =====================================================================
 print("\n" + "="*70)
 print("STEP 4: RUNNING INFERENCE")
@@ -518,8 +517,8 @@ real_datasets = {"Xreal": Xreal_for_inference}
 
 n_post = 1000
 posteriors = sample_posteriors(
-    approximator, 
-    real_datasets, 
+    approximator,
+    real_datasets,
     n_post=n_post,
     batch_size=20
 )
@@ -533,7 +532,7 @@ n_total = samples.size
 print(f"NaN count (unconstrained): {n_nan}/{n_total} ({100*n_nan/n_total:.2f}%)")
 
 # =====================================================================
-# STEP 5: Transform to constrained space
+# Step 5: transformation to the constrained space
 # =====================================================================
 print("\n" + "="*70)
 print("STEP 5: TRANSFORMING TO CONSTRAINED SPACE")
@@ -554,7 +553,7 @@ print(f"NaN after transform: {n_nan_after}/{posteriors_bt.size} ({100*n_nan_afte
 np.save(os.path.join(results_dir, "posteriors_constrained.npy"), posteriors_bt)
 
 # =====================================================================
-# STEP 6: Compute statistics (WITH VALID COUNTS)
+# Step 6: posterior summaries (ignoring NaN draws)
 # =====================================================================
 print("\n" + "="*70)
 print("STEP 6: COMPUTING POSTERIOR STATISTICS")
@@ -574,7 +573,7 @@ np.save(os.path.join(results_dir, "posterior_q025.npy"),    post_q025)
 np.save(os.path.join(results_dir, "posterior_q975.npy"),    post_q975)
 np.save(os.path.join(results_dir, "valid_counts.npy"),      valid_counts)
 
-# Console summary (MAP column added after STEP 6B runs)
+# Console summary (the MAP column is added in Step 6b)
 print("\nPosterior summary (across tiles):")
 print(f"{'Parameter':<10} {'Avg n_valid':<12} {'Mean':<12} {'Std':<10}")
 print("-" * 50)
@@ -588,7 +587,7 @@ for p_idx, p_name in enumerate(parameter_names):
         print(f"{p_name:<10} {avg_valid:<12.0f} {'ALL NaN':<12} {'-':<10}")
 
 # =====================================================================
-# STEP 6B: MAP ESTIMATES via argmax log p^hat(theta | X)
+# Step 6b: MAP estimates, i.e., the posterior draw maximizing the estimated log posterior density
 # =====================================================================
 print("\n" + "="*70)
 print("STEP 6B: COMPUTING MAP ESTIMATES")
@@ -620,7 +619,7 @@ def compute_map_from_posterior_samples(approximator, samples_unconstrained,
             lp = approximator.log_prob(data=combined)
             tile_log_probs.append(np.array(lp))
 
-            # ── same trick as simulate_fixed_R_datasets ──────────
+            # free memory
             del batch_x, batch_theta, combined, lp
             gc.collect()
 
@@ -638,7 +637,7 @@ def compute_map_from_posterior_samples(approximator, samples_unconstrained,
         else:
             print(f"     All NaN for tile {tile_idx}")
 
-        # ── free tile memory before next tile ────────────────────
+        # Free memory before the next tile
         del tile_log_probs
         gc.collect()
 
@@ -650,12 +649,11 @@ def compute_map_from_posterior_samples(approximator, samples_unconstrained,
     return map_indices, map_unconstrained, log_probs_all
 
 
-
 map_indices, map_unconstrained, log_probs_all = compute_map_from_posterior_samples(
     approximator=approximator,
     samples_unconstrained=samples,       # (n_tiles, 1000, n_params) unconstrained
     x_obs=Xreal_for_inference,           # (n_tiles, 16, 16, 2*MAX_R)
-    batch_size=10 # small: 10 × 3000 reps = 30,000 obs per CNN call
+    batch_size=10  # 10 x 3000 replicates per call of the summary network
 )
 
 
@@ -669,7 +667,7 @@ np.save(os.path.join(results_dir, "posterior_map_indices.npy"),    map_indices)
 np.save(os.path.join(results_dir, "posterior_map_constrained.npy"), map_constrained)
 np.save(os.path.join(results_dir, "posterior_log_probs_all.npy"),  log_probs_all)
 
-# Print Mean vs Median vs MAP
+# Posterior mean, median and MAP
 print("\nMean vs Median vs MAP (averaged across tiles):")
 print(f"{'Parameter':<10} {'Mean':<12} {'Median':<12} {'MAP':<12}")
 print("-" * 48)
@@ -680,7 +678,7 @@ for p_idx, p_name in enumerate(parameter_names):
     print(f"{p_name:<10} {mn:<12.4f} {med:<12.4f} {map_:<12.4f}")
 
 
-# ── Write summary table: Mean + Median + MAP + CI ────────────
+# Summary table: posterior mean, median, MAP and credible interval
 summary_file = os.path.join(results_dir, "posterior_summary.txt")
 with open(summary_file, 'w') as f:
     f.write("="*150 + "\n")
@@ -728,7 +726,7 @@ with open(summary_file, 'w') as f:
 print(f"[SAVED] {summary_file}")
 
 # =====================================================================
-# STEP 7: Individual posterior plots (NO RESTRICTIONS - just remove NaNs)
+# Step 7: marginal posterior densities for each tile (NaN draws removed)
 # =====================================================================
 print("\n" + "="*70)
 print("STEP 7: PLOTTING INDIVIDUAL POSTERIORS")
@@ -736,50 +734,50 @@ print("="*70)
 
 for tile_idx in range(n_tiles):
     tile_info = tiles[tile_idx]
-    
+
     # Extract coordinates - handle both formats
     lat_min = tile_info.get('lat_min_deg', tile_info.get('lat_min', 0.0))
     lat_max = tile_info.get('lat_max_deg', tile_info.get('lat_max', 1.0))
     lon_min = tile_info.get('lon_min_deg', tile_info.get('lon_min', 0.0))
     lon_max = tile_info.get('lon_max_deg', tile_info.get('lon_max', 1.0))
-    
+
     fig, axes = plt.subplots(2, 5, figsize=(20, 8))
     axes = axes.flatten()
-    
+
     for p_idx, p_name in enumerate(parameter_names):
         ax = axes[p_idx]
-        
+
         param_samples = posteriors_bt[tile_idx, :, p_idx]
         param_samples_valid = param_samples[~np.isnan(param_samples)]
         n_valid = len(param_samples_valid)
         n_total = len(param_samples)
-        
+
         if n_valid > 0:
             ax.hist(param_samples_valid, bins=50, alpha=0.7, color='steelblue', edgecolor='black')
-            
+
             mean_val = post_means[tile_idx, p_idx]
             median_val = post_medians[tile_idx, p_idx]
             q025_val = post_q025[tile_idx, p_idx]
             q975_val = post_q975[tile_idx, p_idx]
-            
+
             ax.axvline(mean_val, color='red', linestyle='--', linewidth=2, label=f'Mean: {mean_val:.3f}')
             ax.axvline(median_val, color='green', linestyle='-', linewidth=2, label=f'Median: {median_val:.3f}')
             ax.axvline(q025_val, color='orange', linestyle=':', linewidth=1.5, alpha=0.7)
-            ax.axvline(q975_val, color='orange', linestyle=':', linewidth=1.5, alpha=0.7, 
+            ax.axvline(q975_val, color='orange', linestyle=':', linewidth=1.5, alpha=0.7,
                       label=f'95% CI: [{q025_val:.3f}, {q975_val:.3f}]')
-            
+
             ax.set_title(f'{p_name}\n(n={n_valid}/{n_total})', fontweight='bold', fontsize=11)
             ax.set_xlabel('Value', fontsize=10)
             ax.set_ylabel('Count', fontsize=10)
             ax.legend(fontsize=7, loc='upper right')
             ax.grid(True, alpha=0.3)
         else:
-            ax.text(0.5, 0.5, f'{p_name}\nAll NaN\n(0/{n_total})', 
+            ax.text(0.5, 0.5, f'{p_name}\nAll NaN\n(0/{n_total})',
                    ha='center', va='center', transform=ax.transAxes,
                    fontsize=12, color='red', fontweight='bold')
             ax.set_xticks([])
             ax.set_yticks([])
-    
+
     plt.suptitle(
         f"Tile {tile_idx}: All Parameter Posteriors\n"
         f"Lat: [{lat_min:.1f}, {lat_max:.1f}]°N, "
@@ -787,14 +785,14 @@ for tile_idx in range(n_tiles):
         fontsize=16, fontweight='bold'
     )
     plt.tight_layout()
-    
+
     filename = os.path.join(individual_plots_dir, f"tile{tile_idx}_all_posteriors.png")
     plt.savefig(filename, dpi=300, bbox_inches='tight')
     plt.close()
-    
-    print(f"[PLOT] ✓ Tile {tile_idx}")
+
+    print(f"[PLOT] Tile {tile_idx}")
 # =====================================================================
-# STEP 8: Pairplots (selected tiles)
+# Step 8: pair plots for selected tiles
 # =====================================================================
 print("\n" + "="*70)
 print("STEP 8: CREATING PAIRPLOTS")
@@ -809,63 +807,63 @@ print(f"Selected tiles for pairplots: {selected_tiles_pairplot}")
 
 for tile_idx in selected_tiles_pairplot:
     print(f"\n[PAIRPLOT] Tile {tile_idx}...")
-    
+
     tile_info = tiles[tile_idx]
-    
+
     # Extract coordinates - handle both formats
     lat_min = tile_info.get('lat_min_deg', tile_info.get('lat_min', 0.0))
     lat_max = tile_info.get('lat_max_deg', tile_info.get('lat_max', 1.0))
     lon_min = tile_info.get('lon_min_deg', tile_info.get('lon_min', 0.0))
     lon_max = tile_info.get('lon_max_deg', tile_info.get('lon_max', 1.0))
-    
+
     tile_samples = posteriors_bt[tile_idx, :, :]  # (1000, 10)
-    
+
     valid_mask = ~np.any(np.isnan(tile_samples), axis=1)
     tile_samples_valid = tile_samples[valid_mask]
-    
+
     print(f"  Valid samples: {tile_samples_valid.shape[0]}/{n_post}")
-    
+
     if tile_samples_valid.shape[0] < 10:
         print(f"   Too few valid samples, skipping pairplot")
         continue
-    
+
     n_params = len(parameter_names)
     fig, axes = plt.subplots(n_params, n_params, figsize=(25, 25))
-    
+
     for i in range(n_params):
         for j in range(n_params):
             ax = axes[i, j]
-            
+
             if i == j:
-                ax.hist(tile_samples_valid[:, i], bins=30, alpha=0.7, 
+                ax.hist(tile_samples_valid[:, i], bins=30, alpha=0.7,
                        color='steelblue', edgecolor='black')
                 ax.set_ylabel('')
                 if i < n_params - 1:
                     ax.set_xticks([])
             else:
-                ax.scatter(tile_samples_valid[:, j], tile_samples_valid[:, i], 
+                ax.scatter(tile_samples_valid[:, j], tile_samples_valid[:, i],
                           s=5, alpha=0.3, color='steelblue')
-                
+
                 if len(tile_samples_valid) > 2:
                     corr = np.corrcoef(tile_samples_valid[:, j], tile_samples_valid[:, i])[0, 1]
                     if not np.isnan(corr):
-                        ax.text(0.05, 0.95, f'ρ={corr:.2f}', 
+                        ax.text(0.05, 0.95, f'ρ={corr:.2f}',
                                transform=ax.transAxes, fontsize=8,
                                verticalalignment='top',
                                bbox=dict(boxstyle='round', facecolor='white', alpha=0.7))
-                
+
                 if i < n_params - 1:
                     ax.set_xticks([])
                 if j > 0:
                     ax.set_yticks([])
-            
+
             if i == n_params - 1:
                 ax.set_xlabel(psym(parameter_names[j]), fontsize=10, fontweight='bold')
             if j == 0:
                 ax.set_ylabel(psym(parameter_names[i]), fontsize=10, fontweight='bold')
-            
+
             ax.grid(True, alpha=0.2)
-    
+
     plt.suptitle(
         f"Tile {tile_idx}: Parameter Pairplot (n={tile_samples_valid.shape[0]} valid samples)\n"
         f"Lat: [{lat_min:.1f}, {lat_max:.1f}]°N, "
@@ -873,25 +871,25 @@ for tile_idx in selected_tiles_pairplot:
         fontsize=18, fontweight='bold'
     )
     plt.tight_layout(rect=[0, 0, 1, 0.98])
-    
+
     filename = os.path.join(plots_dir, f"pairplot_tile{tile_idx}.png")
     plt.savefig(filename, dpi=200, bbox_inches='tight')
     plt.close()
-    
-    print(f"[PLOT] ✓ Saved: {filename}")
 
-n_pairplots = len([t for t in selected_tiles_pairplot 
+    print(f"[PLOT] Saved: {filename}")
+
+n_pairplots = len([t for t in selected_tiles_pairplot
                    if np.sum(~np.any(np.isnan(posteriors_bt[t, :, :]), axis=1)) >= 10])
 print(f"\n[PAIRPLOT] Created {n_pairplots} pairplots")
 
 # =====================================================================
-# STEP 9: Parameter Correlation Matrices
+# Step 9: posterior correlation matrices
 # =====================================================================
 print("\n" + "="*70)
 print("STEP 9: PLOTTING PARAMETER CORRELATIONS")
 print("="*70)
 
-# 9A: Global correlation
+# 9a: all tiles together
 print("\n[CORRELATION] Computing global correlation matrix...")
 
 all_samples = posteriors_bt.reshape(-1, num_params)
@@ -902,79 +900,79 @@ print(f"  Valid samples (global): {valid_samples_global.shape[0]}/{all_samples.s
 
 if valid_samples_global.shape[0] > 50:
     corr_matrix_global = np.corrcoef(valid_samples_global.T)
-    
+
     fig, ax = plt.subplots(figsize=(12, 10))
     im = ax.imshow(corr_matrix_global, cmap='coolwarm', vmin=-1, vmax=1, aspect='auto')
-    
+
     ax.set_xticks(range(len(parameter_names)))
     ax.set_yticks(range(len(parameter_names)))
     ax.set_xticklabels(psym(parameter_names), rotation=45, ha='right', fontsize=11)
     ax.set_yticklabels(psym(parameter_names), fontsize=11)
-    
+
     for i in range(len(parameter_names)):
         for j in range(len(parameter_names)):
             text = ax.text(j, i, f'{corr_matrix_global[i, j]:.2f}',
-                          ha="center", va="center", 
+                          ha="center", va="center",
                           color="white" if abs(corr_matrix_global[i, j]) > 0.5 else "black",
                           fontsize=9)
-    
+
     ax.set_title(f"Global Parameter Correlation Matrix\n"
-                f"(All {n_tiles} tiles combined, n={valid_samples_global.shape[0]} valid samples)", 
+                f"(All {n_tiles} tiles combined, n={valid_samples_global.shape[0]} valid samples)",
                 fontsize=14, fontweight='bold')
     plt.colorbar(im, ax=ax, label='Correlation Coefficient', fraction=0.046)
     plt.tight_layout()
-    
+
     filename = os.path.join(plots_dir, "correlation_global.png")
     plt.savefig(filename, dpi=300, bbox_inches='tight')
     plt.close()
-    print(f"[PLOT] ✓ Saved: {filename}")
+    print(f"[PLOT] Saved: {filename}")
 else:
     print("   Too few valid samples for global correlation")
 
-# 9B: Per-tile correlations
+# 9b: each tile separately
 print("\n[CORRELATION] Computing per-tile correlation matrices...")
 
 selected_tiles_corr = selected_tiles_pairplot
 
 for tile_idx in selected_tiles_corr:
     print(f"\n[CORRELATION] Tile {tile_idx}...")
-    
+
     tile_info = tiles[tile_idx]
-    
+
     # Extract coordinates - handle both formats
     lat_min = tile_info.get('lat_min_deg', tile_info.get('lat_min', 0.0))
     lat_max = tile_info.get('lat_max_deg', tile_info.get('lat_max', 1.0))
     lon_min = tile_info.get('lon_min_deg', tile_info.get('lon_min', 0.0))
     lon_max = tile_info.get('lon_max_deg', tile_info.get('lon_max', 1.0))
-    
+
     tile_samples = posteriors_bt[tile_idx, :, :]
-    
+
     valid_mask = ~np.any(np.isnan(tile_samples), axis=1)
     tile_valid = tile_samples[valid_mask]
-    
+
     print(f"  Valid samples: {tile_valid.shape[0]}/1000")
-    
+
     if tile_valid.shape[0] < 50:
         print(f"   Too few valid samples, skipping correlation plot")
         continue
-    
+
     corr_matrix = np.corrcoef(tile_valid.T)
-    
+
     fig, ax = plt.subplots(figsize=(12, 10))
     im = ax.imshow(corr_matrix, cmap='coolwarm', vmin=-1, vmax=1, aspect='auto')
-    
+
     ax.set_xticks(range(len(parameter_names)))
     ax.set_yticks(range(len(parameter_names)))
     ax.set_xticklabels(psym(parameter_names), rotation=45, ha='right', fontsize=11)
     ax.set_yticklabels(psym(parameter_names), fontsize=11)
-    
+
     for i in range(len(parameter_names)):
         for j in range(len(parameter_names)):
             text = ax.text(j, i, f'{corr_matrix[i, j]:.2f}',
-                          ha="center", va="center", 
+                          ha="center", va="center",
                           color="white" if abs(corr_matrix[i, j]) > 0.5 else "black",
                           fontsize=9)
-    
+
     ax.set_title(
         f"Tile {tile_idx}: Parameter Correlation Matrix\n"
         f"Lat: [{lat_min:.1f}, {lat_max:.1f}]°N, "
@@ -982,23 +980,23 @@ for tile_idx in selected_tiles_corr:
         f"(n={tile_valid.shape[0]} valid samples)",
         fontsize=14, fontweight='bold', pad=20
     )
-    
+
     plt.colorbar(im, ax=ax, label='Correlation Coefficient', fraction=0.046)
     plt.tight_layout()
-    
+
     filename = os.path.join(plots_dir, f"correlation_tile{tile_idx}.png")
     plt.savefig(filename, dpi=300, bbox_inches='tight')
     plt.close()
-    
-    print(f"[PLOT] ✓ Saved: {filename}")
 
-n_corr_plots = len([t for t in selected_tiles_corr 
+    print(f"[PLOT] Saved: {filename}")
+
+n_corr_plots = len([t for t in selected_tiles_corr
                     if np.sum(~np.any(np.isnan(posteriors_bt[t, :, :]), axis=1)) >= 50])
 print(f"\n[CORRELATION] Created 1 global + {n_corr_plots} per-tile correlation plots")
 
 
 # =====================================================================
-# STEP 10: Real vs Synthetic Comparison
+# Step 10: observed vs simulated data
 # Flattened marginal distribution comparison (all pixels × all reps)
 # =====================================================================
 print("\n" + "="*70)
@@ -1019,7 +1017,7 @@ for tile_idx in range(n_tiles):
 
 print(f"\nTiles with all valid medians: {tiles_with_valid_medians}")
 
-# ── Safe posterior medians ────────────────────────────────────
+# Posterior medians (a NaN median is replaced by the midpoint of the prior range)
 post_medians_safe = post_medians.copy()
 for tile_idx in range(n_tiles):
     for p_idx in range(num_params):
@@ -1032,7 +1030,7 @@ for tile_idx in range(n_tiles):
             else:
                 post_medians_safe[tile_idx, p_idx] = float(bounds)
 
-# ── Simulate synthetic from posterior medians ─────────────────
+# Simulate data at the posterior medians
 key  = jax.random.PRNGKey(12345)
 keys = jax.random.split(key, n_tiles)
 
@@ -1051,7 +1049,7 @@ for b in range(0, n_tiles, sim_batch):
 X_synthetic_median_np = np.concatenate(X_syn_list, axis=0)
 del X_syn_list; gc.collect()
 
-# ── Helpers ───────────────────────────────────────────────────
+# Helpers
 def extract_extremes(X_tile, R):
     tmin = X_tile[:, :, 0:2*R:2]   # (16, 16, R)
     tmax = X_tile[:, :, 1:2*R:2]   # (16, 16, R)
@@ -1082,7 +1080,7 @@ for tile_idx in tiles_to_plot:
     tmin_synth, tmax_synth = extract_extremes(X_synth, actual_reps)
     # each shape: (16, 16, R)
 
-    # ── Compute spatial min and max per replicate ─────────────
+    # Compute spatial min and max per replicate
     # For each replicate r: min/max over the 16×16 spatial grid
     # Result shape: (R,)
     tmin_real_spmin  = np.nanmin(tmin_real,  axis=(0, 1))  # spatial min of Tmin
@@ -1095,9 +1093,9 @@ for tile_idx in tiles_to_plot:
     tmax_synth_spmin = np.nanmin(tmax_synth, axis=(0, 1))
     tmax_synth_spmax = np.nanmax(tmax_synth, axis=(0, 1))
 
-    print(f"    R={actual_reps} replicates → {actual_reps} spatial min/max values each")
+    print(f"    R={actual_reps} replicates -> {actual_reps} spatial min/max values each")
 
-    # ── Figure: 4 rows × 3 cols ──────────────────────────────
+    # Figure: 4 rows x 3 columns
     # Rows: Tmin spatial-min | Tmin spatial-max |
     #       Tmax spatial-min | Tmax spatial-max
     # Cols: Histogram | KDE | Q-Q
@@ -1131,7 +1129,7 @@ for tile_idx in tiles_to_plot:
 
         row_label = f'{field_name} — {stat_name}'
 
-        # ── Col 0: Histogram ──────────────────────────────────
+        # Column 1: histogram
         ax = axes[row_idx, 0]
         ax.hist(real_clean,  bins=bins, density=True, alpha=0.50,
                 color='steelblue', label='Real SST',  edgecolor='none')
@@ -1156,7 +1154,7 @@ for tile_idx in tiles_to_plot:
                 verticalalignment='top',
                 bbox=dict(boxstyle='round', facecolor='white', alpha=0.8))
 
-        # ── Col 1: KDE ────────────────────────────────────────
+        # Column 2: kernel density estimate
         ax = axes[row_idx, 1]
         try:
             kde_r = gaussian_kde(real_clean)
@@ -1181,7 +1179,7 @@ for tile_idx in tiles_to_plot:
         ax.legend(fontsize=9)
         ax.grid(True, alpha=0.3)
 
-        # ── Col 2: Q-Q plot ───────────────────────────────────
+        # Column 3: Q-Q plot
         ax = axes[row_idx, 2]
         n_qq  = 200
         probs = np.linspace(0.01, 0.99, n_qq)
@@ -1215,35 +1213,19 @@ for tile_idx in tiles_to_plot:
         f"real_vs_synthetic_spatial_extremes_tile{tile_idx}.png")
     plt.savefig(fname, dpi=300, bbox_inches='tight')
     plt.close()
-    print(f"    ✓ {fname.split('/')[-1]}")
+    print(f"    {fname.split('/')[-1]}")
 
-print(f"\n[STEP 10 PART B] ✓ Done.")
+print(f"\n[STEP 10 PART B] Done.")
 print(f"  {len(tiles_to_plot)} plots saved to {plots_dir}/")
 
 
 # =====================================================================
-# STEP 11: Spatial Parameter Maps
+# Step 11: maps of the parameter estimates
 # =====================================================================
 print("\n" + "="*70)
 print("STEP 11: SPATIAL PARAMETER MAPS")
 print("  Creating regional maps showing parameter variation across tiles")
 print("="*70)
-
-# Auto-detect tile grid layout from n_tiles
-# if n_tiles == 1:
-#     tile_grid_rows, tile_grid_cols = 1, 1
-# elif n_tiles == 9:
-#     tile_grid_rows, tile_grid_cols = 3, 3
-# elif n_tiles == 10:
-#     tile_grid_rows, tile_grid_cols = 2, 5
-# elif n_tiles == 6:
-#     tile_grid_rows, tile_grid_cols = 3, 2
-# elif n_tiles == 121:
-#     tile_grid_rows, tile_grid_cols = 11, 11
-# elif n_tiles == 88:
-#     tile_grid_rows, tile_grid_cols = 8, 11
-# else:
-#     raise ValueError(f"Unsupported n_tiles={n_tiles}")
 
 if n_tiles != 88:
     raise ValueError(
@@ -1258,7 +1240,7 @@ os.makedirs(spatial_param_dir, exist_ok=True)
 post_map = map_constrained   # already computed in Step 6B
 
 def robust_bounds(vals, lo_pct=2, hi_pct=98):
-    """Colour scale = robust data range of the MAP estimates."""
+    """Colour-scale limits: the 2nd and 98th percentiles of the values."""
     v = vals[~np.isnan(vals)]
     if len(v) == 0:
         return 0.0, 1.0
@@ -1269,7 +1251,7 @@ def robust_bounds(vals, lo_pct=2, hi_pct=98):
         hi = lo + 1e-6
     return float(lo), float(hi)
 
-# Per-parameter colormap: diverging for rho12 (can be ±), sequential else
+# Colormap: diverging for rho12 (which can be negative), sequential otherwise
 def cmap_for(p_name):
     return 'RdBu_r' if p_name == 'rho12' else 'viridis'
 
@@ -1290,8 +1272,7 @@ lat_edges = np.array(
            tiles[(tile_grid_rows-1)*tile_grid_cols].get('lat_max', 1.0))]
 )
 
-# ── Optional real-world basemap (cartopy). Guarded so the script still
-#    runs if cartopy is absent — it just draws plain lon/lat axes then. ──
+# Optional coastlines (requires cartopy; otherwise plain lon/lat axes are drawn)
 try:
     import cartopy.crs as ccrs
     import cartopy.feature as cfeature
@@ -1299,7 +1280,7 @@ try:
 except Exception:
     HAVE_CARTOPY = False
 
-# ── Individual MAP maps ──
+# One map per parameter
 spatial_param_dir = os.path.join(plots_dir, "spatial_parameter_maps")
 os.makedirs(spatial_param_dir, exist_ok=True)
 
@@ -1339,7 +1320,7 @@ for p_idx, p_name in enumerate(psym(parameter_names)):
                 dpi=300, bbox_inches='tight')
     plt.close()
 
-# ── Combined 2×5 panel (MAP) ──
+# All parameters in one 2 x 5 figure
 fig, axes = plt.subplots(2, 5, figsize=(22, 9),
     subplot_kw={'projection': ccrs.PlateCarree()} if HAVE_CARTOPY else None)
 axes = np.array(axes).flatten()
@@ -1369,12 +1350,12 @@ plt.savefig(os.path.join(plots_dir,
                          "spatial_maps_all_parameters_combined.png"),
             dpi=300, bbox_inches='tight')
 plt.close()
-# ── Select which tiles get the (expensive) chi diagnostics ──
+# Tiles used for the (computationally expensive) chi diagnostics
 CHI_TILES = [0, 5, 10, 44, 49, 54, 77, 82, 87]
 print(f"\n[CHI] Chi diagnostics (Steps 12A/12) will run on tiles: {CHI_TILES}")
 
 # =====================================================================
-# STEP 12A: DRAW 100 INDEPENDENT POSTERIORS PER TILE
+# Step 12a: 100 independent sets of posterior draws per tile
 # =====================================================================
 print("\n" + "="*70)
 print("STEP 12A: DRAWING 100 INDEPENDENT POSTERIORS PER TILE")
@@ -1395,7 +1376,7 @@ for tile_idx in CHI_TILES:
     pp_cache_file = os.path.join(pp_cache_dir,
                                  f"pp_posteriors_tile{tile_idx}.npz")
     if os.path.exists(pp_cache_file):
-        print(f"  [CACHE] Already exists — skipping")
+        print(f"  [CACHE] Already exists, skipping")
         continue
 
     all_draws      = np.full((n_pp_draws, n_pp_samples, num_params),
@@ -1406,30 +1387,30 @@ for tile_idx in CHI_TILES:
     pp_map_indices = np.full(n_pp_draws, -1, dtype=int)
     pp_log_probs   = np.full((n_pp_draws, n_pp_samples), np.nan, dtype=np.float32)
 
-    # Raw SST tile for MAP log_prob: (1, G, G, 2*MAX_R)
+    # Observed SST tile, shape (1, G, G, 2*MAX_R)
     x_tile = Xreal_for_inference[tile_idx:tile_idx+1]
 
     for draw_idx in range(n_pp_draws):
         print(f"\n  [Draw {draw_idx+1}/{n_pp_draws}]")
 
-        # ── 1. Sample n_pp_samples unconstrained samples ──────
-        # Use "x" key — the adapter renames it to "summary_variables"
+        # 1. Posterior samples in the unconstrained space
+        # (the adapter renames "x" to "summary_variables")
         raw_out = approximator.sample(
             num_samples=n_pp_samples,
             conditions={"x": x_tile.astype(np.float64)})
 
-        # check shape on first draw of first tile only
+        # Print the output shapes once
         if draw_idx == 0 and tile_idx == 0:
             for k, v in raw_out.items():
                 print(f" sample key='{k}' shape={np.array(v).shape}")
 
-        # Extract unconstrained samples — robust to key name and shape
+        # Unconstrained samples
         raw_arr = np.array(
             raw_out.get("inference_variables",
                         raw_out.get("theta",
                                     next(iter(raw_out.values())))))
 
-        # Guard: squeeze out any leading batch dim → (n_pp_samples, n_params)
+        # Drop the leading batch dimension: (n_pp_samples, n_params)
         if raw_arr.ndim == 3:
             raw_arr = raw_arr.squeeze(0)
         assert raw_arr.shape == (n_pp_samples, num_params), \
@@ -1437,22 +1418,21 @@ for tile_idx in CHI_TILES:
 
         samples_unconstrained = raw_arr
 
-        # ── 2. Transform to constrained space ─────────────────
+        # 2. Transformation to the constrained space
         samples_constrained = np.array(
             vmapped_transform(
                 jnp.array(samples_unconstrained), bounds_tuple))
 
         all_draws[draw_idx] = samples_constrained.astype(np.float32)
 
-        # ── 3. Median and mean (constrained) ──────────────────
+        # 3. Posterior median and mean
         pp_medians[draw_idx] = np.nanmedian(
             samples_constrained, axis=0).astype(np.float32)
         pp_means[draw_idx]   = np.nanmean(
             samples_constrained, axis=0).astype(np.float32)
 
-        # ── 4. MAP: argmax log p̂(θ | X_real) ─────────────────
-        # theta must be UNCONSTRAINED for log_prob
-        # Use "x" key for data (adapter renames to "summary_variables")
+        # 4. MAP: posterior draw maximizing log p̂(θ | X)
+        # (log_prob takes theta in the unconstrained space)
         print(f"    Computing MAP ({n_pp_samples} samples, "
               f"batch={map_batch_size})...")
         tile_log_probs = []
@@ -1463,8 +1443,8 @@ for tile_idx in CHI_TILES:
             batch_x     = np.repeat(x_tile, B, axis=0)
 
             combined = {
-                "x":     batch_x,      # (B, G, G, 2*MAX_R) — adapter renames
-                "theta": batch_theta,  # (B, n_params) UNCONSTRAINED
+                "x":     batch_x,      # (B, G, G, 2*MAX_R)
+                "theta": batch_theta,  # (B, n_params), unconstrained
             }
             lp = approximator.log_prob(data=combined)
             tile_log_probs.append(np.array(lp))
@@ -1487,7 +1467,7 @@ for tile_idx in CHI_TILES:
                   f"range=[{tile_log_probs[valid_lp].min():.2f}, "
                   f"{tile_log_probs[valid_lp].max():.2f}]")
         else:
-            print(f"    ⚠  All NaN log probs for draw {draw_idx}")
+            print(f"    WARNING: All NaN log probs for draw {draw_idx}")
 
         del samples_unconstrained, samples_constrained
         gc.collect()
@@ -1507,10 +1487,10 @@ for tile_idx in CHI_TILES:
     print(f"    pp_means   : {pp_means.shape}    (100, {num_params})")
     print(f"    pp_maps    : {pp_maps.shape}     (100, {num_params})")
 
-print(f"\n[STEP 12A] ✓ Done → {pp_cache_dir}/")
+print(f"\n[STEP 12A] Done -> {pp_cache_dir}/")
 
 # =====================================================================
-# STEP 12: SPATIAL CHI MEASURE (chi computed once per estimator)
+# Step 12: spatial extremal dependence (chi)
 # =====================================================================
 print("\n" + "="*70)
 print("STEP 12: SPATIAL CHI MEASURE DIAGNOSTIC")
@@ -1519,7 +1499,7 @@ print("="*70)
 from scipy.spatial.distance import pdist, squareform
 from scipy.stats import norm
 
-# ── helpers ──────────────────────────────────────────────────
+# helpers
 def to_uniform_gaussian(x):
     return norm.cdf(x)
 
@@ -1579,7 +1559,7 @@ def compute_chi_vs_h_continuous_lower(tmin_U, tmax_U, idx_i, idx_j,
 
 def bootstrap_chi_ci(Ui_sel, Uj_sel, thresholds, n_boot=100, seed=0,
                      lower_tail=False):
-    """Bootstrap CI for real SST — sampling uncertainty only."""
+    """Bootstrap confidence intervals for the observed SST (sampling uncertainty only)."""
     if Ui_sel is None or Uj_sel is None:
         nan = np.full(len(thresholds), np.nan)
         return nan, nan
@@ -1625,7 +1605,7 @@ def bootstrap_chi_ci(Ui_sel, Uj_sel, thresholds, n_boot=100, seed=0,
 def bootstrap_chi_h_pointwise(tmin_U, tmax_U, idx_i, idx_j,
                                distances, u, field,
                                n_boot=100, seed=0, lower_tail=False):
-    """Only called on real SST. Never on model estimators."""
+    """Pointwise bootstrap intervals of chi(h) for the observed SST."""
     Ui, Uj     = get_pairs_for_field(tmin_U, tmax_U, idx_i, idx_j, field)
     n_pairs, R = Ui.shape
     sort_idx   = np.argsort(distances)
@@ -1655,8 +1635,8 @@ def compute_pp_chi_curves_vs_u(
         param_vectors, tile_idx, field, best_k,
         idx_i, idx_j, thresholds, R_pp, lower_tail=False):
     """
-    100 param vectors → 100 simulations → 100 chi(u) curves.
-    Returns (100, n_thresh) — caller takes 2.5/50/97.5 pct.
+    One simulated dataset and one chi(u) curve per parameter vector.
+    Returns an array of shape (n_vectors, n_thresh).
     """
     chi_fn     = chi_lower_pooled if lower_tail else chi_pooled
     n_vectors  = param_vectors.shape[0]
@@ -1676,14 +1656,14 @@ def compute_pp_chi_curves_vs_u(
             chi_fn(Ui_pair, Uj_pair, t) for t in thresholds])
         del tU_s, tV_s; gc.collect()
 
-    return chi_curves   # (100, n_thresh)
+    return chi_curves   # (n_vectors, n_thresh)
 
 def compute_pp_chi_curves_vs_h(
         param_vectors, tile_idx, field,
         idx_i, idx_j, distances, u, R_pp, lower_tail=False):
     """
-    100 param vectors → 100 simulations → 100 chi(h) curves.
-    Returns d_sorted, (100, n_pairs) — caller takes 2.5/50/97.5 pct.
+    One simulated dataset and one chi(h) curve per parameter vector.
+    Returns the sorted distances and an array of shape (n_vectors, n_pairs).
     """
     chi_fn    = chi_lower_pooled if lower_tail else chi_pooled
     n_vectors = param_vectors.shape[0]
@@ -1705,9 +1685,9 @@ def compute_pp_chi_curves_vs_h(
             for k in range(n_pairs)])
         del tU_s, tV_s; gc.collect()
 
-    return d_sorted, chi_mat[:, sort_idx]   # (100, n_pairs)
+    return d_sorted, chi_mat[:, sort_idx]   # (n_vectors, n_pairs)
 
-# ── settings ─────────────────────────────────────────────────
+# Settings
 n_sample_pairs = 2000
 R_pp           = 10000
 n_boot         = 100
@@ -1736,11 +1716,11 @@ real_line_kw    = dict(color='steelblue', lw=2, marker='o', markersize=3,
 real_band_color = 'steelblue'
 
 estimator_styles = [
-    ('map', 'tomato', 'MAP estimate'),   
+    ('map', 'tomato', 'MAP estimate'),
 ]
 band_alpha = 0.18
 
-# ── main loop ────────────────────────────────────────────────
+# Loop over tiles
 for tile_idx in CHI_TILES:
     print(f"\n{'='*60}")
     print(f"[CHI] Tile {tile_idx}")
@@ -1755,11 +1735,11 @@ for tile_idx in CHI_TILES:
     tile_str = (f"Tile {tile_idx} | [{lat_min:.1f},{lat_max:.1f}]°N"
                 f" × [{lon_min:.1f},{lon_max:.1f}]°E")
 
-    # ── Load 100 posterior draws from Step 12A ────────────────
+    # Posterior summaries from Step 12a
     pp_file = os.path.join(pp_cache_dir,
                            f"pp_posteriors_tile{tile_idx}.npz")
     if not os.path.exists(pp_file):
-        print(f"   {pp_file} not found — run Step 12A first. Skipping.")
+        print(f"   {pp_file} not found; run Step 12A first. Skipping.")
         continue
 
     pp_data    = np.load(pp_file, allow_pickle=True)
@@ -1775,7 +1755,7 @@ for tile_idx in CHI_TILES:
         'map':    pp_maps,
     }
 
-    # ── Real SST pairs (cache) ────────────────────────────────
+    # Observed SST pairs (cached)
     chi_cache_file = os.path.join(chi_cache_dir,
                                   f"chi_tile{tile_idx}.npz")
     if os.path.exists(chi_cache_file):
@@ -1785,7 +1765,7 @@ for tile_idx in CHI_TILES:
         distances   = cache['distances']
         tmin_U_real = cache['tmin_U_real']
         tmax_U_real = cache['tmax_U_real']
-        print(f"  [CACHE] ✓ Loaded real pairs")
+        print(f"  [CACHE] Loaded real pairs")
     else:
         tmin_U_real, tmax_U_real, coords = prepare_data_for_chi(
             Xreal_np[tile_idx], actual_reps)
@@ -1797,7 +1777,7 @@ for tile_idx in CHI_TILES:
                             distances   = distances,
                             tmin_U_real = tmin_U_real.astype(np.float32),
                             tmax_U_real = tmax_U_real.astype(np.float32))
-        print(f"  [CACHE] ✓ Saved real pairs")
+        print(f"  [CACHE] Saved real pairs")
 
     print(f"  Distance range: [{distances.min():.4f}, {distances.max():.4f}]")
 
@@ -1810,9 +1790,9 @@ for tile_idx in CHI_TILES:
     h_labels     = ['5th pct', '10th pct', '20th pct']
 
     # =============================================================
-    # PLOT 1 (2×3): χ vs h
-    # Chi curves computed ONCE per estimator per (row, field)
-    # cached in dict → band + line drawn from same cached result
+    # Plot 1 (2 x 3): chi vs distance h
+    # The chi curves are computed once per estimator and field; the band and the line
+    # are drawn from the same curves
     # =============================================================
     print(f"\n  [Plot 1] χ vs h...")
     row_configs = [
@@ -1844,9 +1824,8 @@ for tile_idx in CHI_TILES:
                     idx_i, idx_j, distances, u_fix, field)
             ax.scatter(d_r, chi_r, **real_scatter_kw)
 
-            # ── Compute 100 chi(h) curves ONCE per estimator ──
-            # then draw band + line from same cached matrix
-            pp_h_cache = {}   # est_name → (d_sorted, chi_mat)
+            # 100 chi(h) curves per estimator
+            pp_h_cache = {}   # est_name -> (d_sorted, chi_mat)
             for est_name, color, label in estimator_styles:
                 param_vecs = estimator_params[est_name]
                 print(f"    [{est_name}] 100 chi(h) curves...")
@@ -1858,7 +1837,7 @@ for tile_idx in CHI_TILES:
                 chi_curves_to_save[f"plot1_{row_idx}_{field}_{est_name}_chimat"] = chi_mat
                 chi_curves_to_save[f"plot1_{row_idx}_{field}_dsorted"] = d_sorted
 
-            # Draw bands first (reversed so median on top)
+            # Bands first (in reverse order, so that the median is on top)
             for est_name, color, label in reversed(estimator_styles):
                 d_sorted, chi_mat = pp_h_cache[est_name]
                 lo_pp  = np.nanpercentile(chi_mat, 2.5,  axis=0)
@@ -1866,7 +1845,7 @@ for tile_idx in CHI_TILES:
                 ax.fill_between(d_sorted, lo_pp, hi_pp,
                                 color=color, alpha=band_alpha, zorder=2)
 
-            # Draw solid lines on top (50th pct = representative line)
+            # Lines on top (pointwise median)
             for est_name, color, label in estimator_styles:
                 d_sorted, chi_mat = pp_h_cache[est_name]
                 med_pp = np.nanpercentile(chi_mat, 50, axis=0)
@@ -1900,10 +1879,10 @@ for tile_idx in CHI_TILES:
                               f"chi_vs_h_tile{tile_idx}.png"),
                  dpi=300, bbox_inches='tight')
     plt.close(fig1)
-    print(f"  [PLOT 1] ✓ chi_vs_h_tile{tile_idx}.png")
+    print(f"  [PLOT 1] chi_vs_h_tile{tile_idx}.png")
 
     # =============================================================
-    # PLOT 1b (1×3): χ_U vs h at u=0.90 — SEPARATE deep-upper-tail panel
+    # Plot 2 (1 x 3): chi_U vs h at u = 0.90
     # =============================================================
     print(f"\n  [Plot 1b] χ_U vs h at u=0.90...")
     u_deep = 0.90
@@ -1948,10 +1927,10 @@ for tile_idx in CHI_TILES:
                                f"chi_vs_h_u090_tile{tile_idx}.png"),
                   dpi=300, bbox_inches='tight')
     plt.close(fig1b)
-    print(f"  [PLOT 1b] ✓ chi_vs_h_u090_tile{tile_idx}.png")
+    print(f"  [PLOT 2] chi_vs_h_u090_tile{tile_idx}.png")
 
     # =============================================================
-    # PLOT 4 (3×3): χ_U vs u — upper tail, single pair per h
+    # Plot 3 (3 x 3): chi_U vs u, upper tail, one pair of sites per distance h
     # =============================================================
     print(f"\n  [Plot 4] χ_U vs u (100 draws, upper tail)...")
     fig4, axes4 = plt.subplots(3, 3, figsize=(18, 15))
@@ -1960,7 +1939,7 @@ for tile_idx in CHI_TILES:
             zip(h_exact_vals, h_labels)):
         best_k   = int(np.argmin(np.abs(distances - h_tgt)))
         h_actual = distances[best_k]
-        print(f"  h={h_tgt:.4f} → k={best_k}, actual={h_actual:.4f}")
+        print(f"  h={h_tgt:.4f} -> k={best_k}, actual={h_actual:.4f}")
 
         for col_idx, field in enumerate(fields):
             ax = axes4[row_idx, col_idx]
@@ -1981,7 +1960,7 @@ for tile_idx in CHI_TILES:
                             color=real_band_color, alpha=0.20,
                             label=f'Real 95% CI (bootstrap, n={n_boot})')
 
-            # Compute and cache 100 chi(u) curves per estimator
+            # 100 chi(u) curves per estimator (cached)
             pp_u_cache = {}
             for est_name, color, label in estimator_styles:
                 param_vecs = estimator_params[est_name]
@@ -1991,7 +1970,7 @@ for tile_idx in CHI_TILES:
                     idx_i, idx_j, thresholds,
                     R_pp=R_pp, lower_tail=False)
                 pp_u_cache[est_name] = chi_curves
-                chi_curves_to_save[f"plot4_{row_idx}_{field}_{est_name}_chimat"] = chi_curves  
+                chi_curves_to_save[f"plot4_{row_idx}_{field}_{est_name}_chimat"] = chi_curves
             # Bands first (reversed)
             for est_name, color, label in reversed(estimator_styles):
                 chi_curves = pp_u_cache[est_name]
@@ -2034,10 +2013,10 @@ for tile_idx in CHI_TILES:
                               f"chi_vs_u_singlepair_tile{tile_idx}.png"),
                  dpi=300, bbox_inches='tight')
     plt.close(fig4)
-    print(f"  [PLOT 4] ✓ chi_vs_u_singlepair_tile{tile_idx}.png")
+    print(f"  [PLOT 3] chi_vs_u_singlepair_tile{tile_idx}.png")
 
     # =============================================================
-    # PLOT 5 (3×3): χ_L vs l — lower tail, single pair per h
+    # Plot 4 (3 x 3): chi_L vs l, lower tail, one pair of sites per distance h
     # =============================================================
     print(f"\n  [Plot 5] χ_L vs l (100 draws, lower tail)...")
     fig5, axes5 = plt.subplots(3, 3, figsize=(18, 15))
@@ -2046,7 +2025,7 @@ for tile_idx in CHI_TILES:
             zip(h_exact_vals, h_labels)):
         best_k   = int(np.argmin(np.abs(distances - h_tgt)))
         h_actual = distances[best_k]
-        print(f"  h={h_tgt:.4f} → k={best_k}, actual={h_actual:.4f}")
+        print(f"  h={h_tgt:.4f} -> k={best_k}, actual={h_actual:.4f}")
 
         for col_idx, field in enumerate(fields):
             ax = axes5[row_idx, col_idx]
@@ -2067,7 +2046,7 @@ for tile_idx in CHI_TILES:
                             color=real_band_color, alpha=0.20,
                             label=f'Real 95% CI (bootstrap, n={n_boot})')
 
-            # Compute 100 chi(l) curves ONCE per estimator, cache
+            # 100 chi(l) curves per estimator (cached)
             pp_l_cache = {}
             for est_name, color, label in estimator_styles:
                 param_vecs = estimator_params[est_name]
@@ -2121,8 +2100,8 @@ for tile_idx in CHI_TILES:
                               f"chi_vs_l_singlepair_tile{tile_idx}.png"),
                  dpi=300, bbox_inches='tight')
     plt.close(fig5)
-    print(f"  [PLOT 5] ✓ chi_vs_l_singlepair_tile{tile_idx}.png")
-    # Save ALL computed model chi-curve matrices (the expensive R_pp=10000 step).
+    print(f"  [PLOT 4] chi_vs_l_singlepair_tile{tile_idx}.png")
+    # Save the chi curves of the fitted model (the expensive step, with R_pp = 10000)
     np.savez_compressed(
         os.path.join(chi_cache_dir, f"chi_curves_tile{tile_idx}.npz"),
         thresholds=thresholds, h_exact_vals=np.array(h_exact_vals),
@@ -2132,13 +2111,12 @@ for tile_idx in CHI_TILES:
           f"({len(chi_curves_to_save)} arrays)")
     gc.collect()
 
-# ── loop ends ────────────────────────────────────────────────
-print(f"\n[STEP 12] ✓ Done. Plots → {chi_plots_dir}/")
-print(f"  Chi cache     → {chi_cache_dir}/")
-print(f"  PP posteriors → {pp_cache_dir}/")
+print(f"\n[STEP 12] Done. Plots -> {chi_plots_dir}/")
+print(f"  Chi cache     -> {chi_cache_dir}/")
+print(f"  PP posteriors -> {pp_cache_dir}/")
 
 # =====================================================================
-# Final Summary
+# Final summary
 # =====================================================================
 print("\n" + "="*70)
 print("COMPLETE!")
@@ -2154,8 +2132,8 @@ print(f"  • Individual posterior plots ({n_tiles} tiles)")
 print(f"  • Pairplots ({n_pairplots} tiles)")
 print(f"  • Correlation plots (1 global + {n_corr_plots} per-tile)")
 print(f"  • Real vs synthetic comparisons ({len(tiles_to_plot)} tiles)")
-print(f"  • PP posteriors (Step 12A) → {pp_cache_dir}/")
-print(f"  • Chi measure plots (Step 12) → {chi_plots_dir}/")
+print(f"  • PP posteriors (Step 12A) -> {pp_cache_dir}/")
+print(f"  • Chi measure plots (Step 12) -> {chi_plots_dir}/")
 
 print(f"\nSettings:")
 print(f"  Fixed u values (Plot 1) = {u_vals_fixed}")
@@ -2169,12 +2147,11 @@ print(f"  Training R range        = [{MIN_nr_replicates}, {MAX_nr_replicates}]")
 
 if n_nan_after == posteriors_bt.size:
     print(f"\n ALL POSTERIORS ARE NaN")
-    print(f"   → Check diagnostic_report.txt for details")
-    print(f"   → Mismatch status: {mismatch_status}")
+    print(f"   -> Check diagnostic_report.txt for details")
+    print(f"   -> Mismatch status: {mismatch_status}")
 else:
     n_valid = posteriors_bt.size - n_nan_after
     print(f"\n {n_valid}/{posteriors_bt.size} valid posterior samples "
           f"({100*n_valid/posteriors_bt.size:.1f}%)")
 
 print("="*70)
-
