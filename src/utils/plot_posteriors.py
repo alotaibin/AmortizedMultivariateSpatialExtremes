@@ -29,7 +29,7 @@ def plot_all_posteriors(
     Parameters
     ----------
     posteriors : dict
-        Dictionary:  key → posterior samples (shape: [N_test, N_samples, P])
+        Dictionary:  key -> posterior samples (shape: [N_test, N_samples, P])
         Example:
             {
                 "X50": array([...]),
@@ -113,7 +113,7 @@ def plot_all_posteriors(
         plt.savefig(fname, dpi=300, bbox_inches="tight")
         plt.close()
 
-        print(f" Saved combined plot for {p_name} → {fname}")
+        print(f" Saved combined plot for {p_name} -> {fname}")
 
     # ===============================================================
     # 2. Individual plots for random-R
@@ -149,7 +149,7 @@ def plot_all_posteriors(
             plt.savefig(fname, dpi=300, bbox_inches="tight")
             plt.close()
 
-            print(f" Saved individual random-R plot for {p_name} → {fname}")
+            print(f" Saved individual random-R plot for {p_name} -> {fname}")
 
     # ===============================================================
     # 3. Pair plot for phi12 vs rho12 (if both present)
@@ -159,73 +159,73 @@ def plot_all_posteriors(
         rho12_idx = param_names.index('rho12')
         phi1_idx = param_names.index('phi1')
         phi2_idx = param_names.index('phi2')
-        
+
         print(f"\n Creating phi12-rho12 pair plots...")
-        
+
         # For each dataset, create a pair plot
         for dataset_name, samples in posteriors.items():
-            
+
             plt.figure(figsize=(8, 8))
-            
+
             # Extract posterior means for phi12 and rho12
             phi12_means = np.mean(samples[:, :, phi12_idx], axis=1)[:max_points]
             rho12_means = np.mean(samples[:, :, rho12_idx], axis=1)[:max_points]
-            
+
             # Extract true values
             phi12_true = true_params[:, phi12_idx][:max_points]
             rho12_true = true_params[:, rho12_idx][:max_points]
-            
+
             # Scatter plot: posterior means
-            plt.scatter(phi12_means, rho12_means, alpha=0.5, s=30, 
+            plt.scatter(phi12_means, rho12_means, alpha=0.5, s=30,
                        color=customblue, label='Posterior means', edgecolors='none', zorder=3)
-            
+
             # Scatter plot: true values
-            plt.scatter(phi12_true, rho12_true, alpha=0.7, s=50, 
+            plt.scatter(phi12_true, rho12_true, alpha=0.7, s=50,
                        color='#C44E52', marker='x', linewidths=2, label='True values', zorder=4)
-            
+
             plt.xlabel('phi12', fontsize=13)
             plt.ylabel('rho12', fontsize=13)
-            plt.title(f'Joint Distribution: phi12 vs rho12 ({dataset_name})', 
+            plt.title(f'Joint Distribution: phi12 vs rho12 ({dataset_name})',
                      fontsize=14, color=customblue)
             plt.grid(True, linestyle=':', alpha=0.4)
             plt.legend(fontsize=11)
             plt.tight_layout()
-            
+
             fname = os.path.join(save_dir, f"pairplot_phi12_rho12_{dataset_name}.png")
             plt.savefig(fname, dpi=300, bbox_inches="tight")
             plt.close()
-            
-            print(f" Saved pair plot for {dataset_name} → {fname}")
-        
+
+            print(f" Saved pair plot for {dataset_name} -> {fname}")
+
         # Combined plot with all datasets
         plt.figure(figsize=(10, 8))
-        
+
         for color, (dataset_name, samples) in zip(colors, posteriors.items()):
             phi12_means = np.mean(samples[:, :, phi12_idx], axis=1)[:max_points]
             rho12_means = np.mean(samples[:, :, rho12_idx], axis=1)[:max_points]
-            
-            plt.scatter(phi12_means, rho12_means, alpha=0.5, s=25, 
+
+            plt.scatter(phi12_means, rho12_means, alpha=0.5, s=25,
                        color=color, label=dataset_name, edgecolors='none', zorder=3)
-        
+
         # True values on top
         phi12_true = true_params[:, phi12_idx][:max_points]
         rho12_true = true_params[:, rho12_idx][:max_points]
-        plt.scatter(phi12_true, rho12_true, alpha=0.7, s=60, 
+        plt.scatter(phi12_true, rho12_true, alpha=0.7, s=60,
                    color='black', marker='x', linewidths=2.5, label='True values', zorder=4)
-        
+
         plt.xlabel('phi12', fontsize=14, fontweight='bold')
         plt.ylabel('rho12', fontsize=14, fontweight='bold')
-        plt.title('Joint Distribution: phi12 vs rho12 (All Datasets)', 
+        plt.title('Joint Distribution: phi12 vs rho12 (All Datasets)',
                  fontsize=15, color=customblue, fontweight='bold')
         plt.grid(True, linestyle=':', alpha=0.4)
         plt.legend(fontsize=10, loc='best')
         plt.tight_layout()
-        
+
         fname = os.path.join(save_dir, "pairplot_phi12_rho12_combined.png")
         plt.savefig(fname, dpi=300, bbox_inches="tight")
         plt.close()
-        
-        print(f" Saved combined pair plot → {fname}")
-        
+
+        print(f" Saved combined pair plot -> {fname}")
+
     except ValueError:
         print(" [SKIP] Required params (phi1, phi2, phi12, rho12) not all present, skipping pair plots")
